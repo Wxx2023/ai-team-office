@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>钧御 · 三维办公室（全屏）</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#070d16;color:#dbe7f4;
+    font-family:Inter,'Microsoft YaHei','PingFang SC',sans-serif}
+  #host{position:absolute;inset:0}
+  .office-3d-canvas{display:block;width:100%;height:100%}
+  .ws-labels{position:absolute;inset:0;pointer-events:none;z-index:2}
+  .ws-label{position:absolute;left:0;top:0;padding:5px 13px;border-radius:10px;background:#08131ed9;
+    border:1px solid var(--ws,#54708a);white-space:nowrap;text-align:center;backdrop-filter:blur(4px)}
+  .ws-label b{display:block;font-size:13.5px;color:#eaf4ff;font-weight:600}
+  .ws-label span{font-size:11.5px;color:var(--ws,#93a9c0)}
+  .ws-label.working{border-color:#4fd6c8;box-shadow:0 0 16px #4fd6c855}
+  .ws-label.working span{color:#4fd6c8}
+  .ws-label.handoff{border-color:#e0b45f;box-shadow:0 0 16px #e0b45f55}
+  .ws-label.handoff span{color:#e0b45f}
+  .ws-label.selected{background:#123048;border-color:#8ff3e8}
+  header{position:fixed;left:0;right:0;top:0;z-index:5;display:flex;align-items:center;
+    justify-content:space-between;gap:20px;padding:18px 26px;
+    background:linear-gradient(180deg,#070d16e6,#070d1600);pointer-events:none}
+  .eyebrow{font-size:10px;letter-spacing:3.4px;color:#c9a45f;font-weight:600}
+  h1{margin:7px 0 0;font-size:19px;font-weight:650}
+  #meta{font-size:12.5px;color:#93a9c0;text-align:right}
+  .hint{position:fixed;left:26px;bottom:18px;z-index:5;font-size:11.5px;color:#64809a}
+  .back{position:fixed;right:26px;bottom:18px;z-index:6;font-size:12.5px;color:#4fd6c8;
+    text-decoration:none;border-bottom:1px dashed #2f6f78}
+  #loading{position:fixed;inset:0;display:grid;place-items:center;z-index:4;background:#070d16;
+    font-size:14px;color:#64809a}
+</style>
+</head><body>
+<div id="host"><div class="ws-labels" id="labels"></div></div>
+<div id="loading">正在加载三维办公室…</div>
+<header>
+  <div><div class="eyebrow">JUNYU · 3D AI OFFICE</div><h1>九位AI员工 · 三维办公场景</h1></div>
+  <div id="meta">连接中…</div>
+</header>
+<div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点工位查看</div>
+<a class="back" href="/#today">返回工作台 ↗</a>
+<script type="module" src="./3d/fullscreen.js"></script>
+</body></html>
