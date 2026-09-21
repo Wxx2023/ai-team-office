@@ -5,9 +5,11 @@ const out=path.join(__dirname,'_proof/human-20260921');fs.mkdirSync(out,{recursi
 (async()=>{
  const browser=await chromium.launch({executablePath:browserPath,headless:true});
  try {
-  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[],failed=[],writes=[];
+  const page=await browser.newPage({viewport:{width:1440,height:960}}),errors=[],failed=[],writes=[],consoleErrors=[];
+  const actual=await page.request.get(baseUrl+'/office3d.html');const csp=actual.headers()['content-security-policy'];assert.ok(csp?.includes("connect-src 'self'"),'Use actual production CSP');
+  page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text())});
   page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.status()>=400)failed.push([r.status(),r.url()])});page.on('request',r=>{if(r.method()!=='GET')writes.push(r.url())});
-  await page.route('**/human-qa',r=>r.fulfill({contentType:'text/html',body:'<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:14px sans-serif}#host{height:100vh;position:relative}.ws-labels{position:absolute;inset:0;pointer-events:none}.ws-label{position:absolute;background:#18374acc;color:white;padding:5px;border-radius:6px}.ws-label b,.ws-label span{display:block}</style></head><body><div id="host"><div id="labels" class="ws-labels"></div></div></body></html>'}));
+  await page.route('**/human-qa',r=>r.fulfill({contentType:'text/html',headers:{'Content-Security-Policy':csp},body:'<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;font:14px sans-serif}#host{height:100vh;position:relative}.ws-labels{position:absolute;inset:0;pointer-events:none}.ws-label{position:absolute;background:#18374acc;color:white;padding:5px;border-radius:6px}.ws-label b,.ws-label span{display:block}</style></head><body><div id="host"><div id="labels" class="ws-labels"></div></div></body></html>'}));
   await page.goto(baseUrl+'/human-qa');
   await page.evaluate(async()=>{
    const {createOffice}=await import('/3d/office3d.js');const {saveSceneConfig}=await import('/3d/scene-config.js');
@@ -47,8 +49,8 @@ const out=path.join(__dirname,'_proof/human-20260921');fs.mkdirSync(out,{recursi
    const returned=await diag();checkLegs(returned);checkHands(returned);returned.units.forEach((u,i)=>assert.ok(Math.hypot(u.position[0]-initial.units[i].position[0],u.position[2]-initial.units[i].position[2])<.001));
    fs.writeFileSync(path.join(out,'motion.json'),JSON.stringify({initial,walking,meeting,returned},null,2));
   }
-  fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({initial,errors,failed,writes},null,2));
-  assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(writes,[]);
-  console.log(JSON.stringify({passed:true,characters:initial.units.map(u=>u.character),calls:initial.drawCalls,triangles:initial.triangles,errors,failed,writes}));
+  fs.writeFileSync(path.join(out,'result.json'),JSON.stringify({initial,errors,failed,writes,consoleErrors,csp},null,2));
+  assert.deepEqual(consoleErrors,[],'Console texture/CSP failures must fail QA');assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);assert.deepEqual(writes,[]);
+  console.log(JSON.stringify({passed:true,characters:initial.units.map(u=>u.character),calls:initial.drawCalls,triangles:initial.triangles,errors,failed,writes,consoleErrors,csp}));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

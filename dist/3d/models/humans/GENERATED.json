@@ -6,20 +6,55 @@
     "preserved bind transforms",
     "canonical joint names",
     "authored walk cycle",
-    "PBR color and alpha materials"
+    "PBR color and alpha materials",
+    "external same-origin PNG textures for production CSP"
   ],
   "files": [
     {
       "file": "dist\\3d\\models\\humans\\Business_Male_01.glb",
-      "bytes": 5991932,
+      "bytes": 1496072,
       "height": 1.8064532949330845,
-      "sha256": "67c0a2579494582e38aad2a25974758730b1bdacde91aab2018e606d89adf3d1"
+      "sha256": "cfaf60dba7a5ff12b5f9ab14eead2febba96679be1bd85af9459496dd87a6434",
+      "textures": [
+        {
+          "uri": "Business_Male_01_textures/texture-b347046570afa578.png",
+          "bytes": 1419104,
+          "sha256": "b347046570afa578a0600949d1cfe6c4ed87c05e72d50b08c5f24f428a788a37"
+        },
+        {
+          "uri": "Business_Male_01_textures/texture-fe7e9146d02ae1de.png",
+          "bytes": 1356060,
+          "sha256": "fe7e9146d02ae1deba68e38b4e552ec7dbec5cb731850c0f65ade20df7964f4e"
+        },
+        {
+          "uri": "Business_Male_01_textures/texture-2a6d1b2d0d0d531c.png",
+          "bytes": 1720668,
+          "sha256": "2a6d1b2d0d0d531c6b48c25d581171f90102713ccc5d3f7e74168a0ce03c9f15"
+        }
+      ]
     },
     {
       "file": "dist\\3d\\models\\humans\\Business_Female_01.glb",
-      "bytes": 6899240,
+      "bytes": 2084840,
       "height": 1.7403595730933235,
-      "sha256": "2c0dbaf66d9a9a0abac2470a72a2941a4daf1bcbd7c6107c63de8f2c1907a255"
+      "sha256": "bcbf8a6cfdfcfa74210a5357d8eb7211a0bc5ca0e658a3803fe0a7122379d95f",
+      "textures": [
+        {
+          "uri": "Business_Female_01_textures/texture-62ec4148b177898d.png",
+          "bytes": 1646536,
+          "sha256": "62ec4148b177898d3803d927ccb69a0e0df76456d143a5815450d3a3826099a4"
+        },
+        {
+          "uri": "Business_Female_01_textures/texture-6c189fff5526945b.png",
+          "bytes": 1989320,
+          "sha256": "6c189fff5526945bebb9b97ff8fd60c7dae82e1ded96706633b91d5a6e9d92c4"
+        },
+        {
+          "uri": "Business_Female_01_textures/texture-e394c1135963e0ea.png",
+          "bytes": 1178524,
+          "sha256": "e394c1135963e0ea55a8869dcf7881ff446cd1a07f26bd724a849cf5d3d2e384"
+        }
+      ]
     }
   ]
 }

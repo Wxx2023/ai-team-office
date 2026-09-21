@@ -67,4 +67,6 @@
 !/test_desk_alignment.mjs
 !/qa_human_office.cjs
 !/build_human_assets.cjs
+!/externalize_human_textures.cjs
+!/test_human_assets.cjs
 !/商业化交付/三维办公室使用说明.md

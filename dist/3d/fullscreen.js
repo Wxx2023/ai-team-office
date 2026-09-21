@@ -20,6 +20,7 @@ async function pull() {
         host, labels, state: s,
         onSelect(id) {selected=id;settings?.select(id);renderEmployee();},
         onReady() { const l = document.getElementById('loading'); if (l) l.remove(); },
+        onError(message) { const l=document.getElementById('loading');if(l)l.textContent=message; },
         onTick(info) { tick = info; render(); }
       });
       settings=createSceneControls({host:document.getElementById('scene-settings'),state:s,onChange(){office.configure();},onView(id){office.view(id);},onEmployee(id){selected=id;office.select(id);office.view('detail');renderEmployee();}});

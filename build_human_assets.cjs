@@ -2,6 +2,7 @@
 const {chromium}=require('playwright');
 const {browserPath,baseUrl}=require('./qa_environment.cjs');
 const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto');
+const {externalizeHumanTextures}=require('./externalize_human_textures.cjs');
 (async()=>{
  const browser=await chromium.launch({executablePath:browserPath,headless:true});
  try {
@@ -43,9 +44,10 @@ const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypt
     const data=await new GLTFExporter().parseAsync(root,{binary:true,animations:[animation],onlyVisible:true});
     return {bytes:Array.from(new Uint8Array(data)),height:new T.Box3().setFromObject(root,true).getSize(new T.Vector3()).y};
    },{name,prefix});
-   const file=path.join('dist/3d/models/humans',name+'.glb'),buf=Buffer.from(result.bytes);fs.writeFileSync(file,buf);
-   records.push({file,bytes:buf.length,height:result.height,sha256:crypto.createHash('sha256').update(buf).digest('hex')});
+   const file=path.join('dist/3d/models/humans',name+'.glb');
+   const {buffer:buf,textures}=externalizeHumanTextures(Buffer.from(result.bytes),file);fs.writeFileSync(file,buf);
+   records.push({file,bytes:buf.length,height:result.height,sha256:crypto.createHash('sha256').update(buf).digest('hex'),textures});
   }
-  fs.writeFileSync('dist/3d/models/humans/GENERATED.json',JSON.stringify({converter:'build_human_assets.cjs',three:'r160',changes:['centimeters to meters','preserved bind transforms','canonical joint names','authored walk cycle','PBR color and alpha materials'],files:records},null,2));console.log(JSON.stringify(records,null,2));
+  fs.writeFileSync('dist/3d/models/humans/GENERATED.json',JSON.stringify({converter:'build_human_assets.cjs',three:'r160',changes:['centimeters to meters','preserved bind transforms','canonical joint names','authored walk cycle','PBR color and alpha materials','external same-origin PNG textures for production CSP'],files:records},null,2));console.log(JSON.stringify(records,null,2));
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

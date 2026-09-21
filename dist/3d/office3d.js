@@ -388,7 +388,14 @@ export function createOffice(opts) {
   function celebrate(u) { u.lastDraw=0; }
   /* --- 建工位 --- */
   async function build() {
-    const avatars = await Promise.all(['Business_Male_01','Business_Female_01'].map(name=>new GLTFLoader().loadAsync('./3d/models/humans/'+name+'.glb')));
+    const avatars = await Promise.all(['Business_Male_01','Business_Female_01'].map(async name=>{
+      // Version the URL to replace cached GLBs that used embedded blob: images.
+      const avatar=await new GLTFLoader().loadAsync('./3d/models/humans/'+name+'.glb?v=same-origin-textures-1');
+      avatar.scene.traverse(o=>{if(o.isMesh)for(const m of Array.isArray(o.material)?o.material:[o.material]){
+        if(!m.map?.image)throw new Error('人物贴图未加载完整，请刷新重试');
+      }});
+      return avatar;
+    }));
     if (disposed) return;
 
     for (const r of state.roles) {
@@ -617,10 +624,12 @@ export function createOffice(opts) {
   }
 
   build().catch(err => {
+    host.querySelectorAll('.office-3d-loading').forEach(n=>n.remove());
     const el = document.createElement('div');
     el.className = 'office-3d-error';
     el.textContent = '三维场景加载失败：' + ((err && err.message) || err) + '（请确认服务已启动，刷新后重试）';
     host.appendChild(el);
+    if(opts.onError)opts.onError(el.textContent);
   });
   animate();
 
