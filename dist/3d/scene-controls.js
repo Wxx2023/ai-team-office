@@ -16,6 +16,7 @@ export function createSceneControls({host,state={},onChange=()=>{},onView,onEmpl
   };
   field('template','空间风格','',Object.entries(SCENE_TEMPLATES).map(([key,value])=>[key,value.label]));
   field('companyName','公司展示名称','text').maxLength=64;
+  field('companySecondaryName','公司名称第二行','text').maxLength=64;
   field('accent','品牌色','color');
   field('quality','画面质量','',[['auto','自动'],['high','精细'],['low','轻量']]);
   field('reducedMotion','减少动画','checkbox');

@@ -9,7 +9,7 @@ const cleanText = (v,max=64) => typeof v==='string' ? Array.from(v.replace(/[\u0
 const object = v => v && typeof v==='object' && !Array.isArray(v) ? v : {};
 export function normalizeSceneConfig(input={}) {
   const v=object(input), template=own(SCENE_TEMPLATES,v.template)?v.template:'materials-tech';
-  return {template,companyName:cleanText(v.companyName)||'AI 团队办公室',
+  return {template,companyName:cleanText(v.companyName)||'AI 团队办公室',companySecondaryName:cleanText(v.companySecondaryName),
     accent:typeof v.accent==='string' && /^#[0-9a-f]{6}$/i.test(v.accent)?v.accent.toLowerCase():SCENE_TEMPLATES[template].accent,
     quality:['auto','high','low'].includes(v.quality)?v.quality:'auto',
     reducedMotion:v.reducedMotion===true,showDepartments:v.showDepartments!==false};
@@ -26,10 +26,15 @@ function stored(state) {
 function defaults(state) {
   let reducedMotion=false;
   try { reducedMotion=globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches===true; } catch {}
-  return {companyName:state?.company?.company_name||state?.company_name||'AI 团队办公室',reducedMotion};
+  const sourceName=state?.company?.company_name||state?.company_name||'AI 团队办公室';
+  const juny=sourceName==='乐清钧御新材料科技有限责任公司'||sourceName==='乐清钧御新材料科技有限公司';
+  return {companyName:juny?'乐清钧御新材料科技有限公司':sourceName,companySecondaryName:juny?'賢御實業控股有限公司':'',reducedMotion};
 }
 export function resolveSceneConfig(state={}) {
-  return normalizeSceneConfig({...defaults(state),...stored(state)});
+  const config={...defaults(state),...stored(state)};
+  // Migrate the old wall wording while preserving unrelated enterprise/custom names.
+  if(config.companyName==='乐清钧御新材料科技有限责任公司')config.companyName='乐清钧御新材料科技有限公司';
+  return normalizeSceneConfig(config);
 }
 export function saveSceneConfig(state={},patch={}) {
   const p=object(patch), previous=resolveSceneConfig(state);

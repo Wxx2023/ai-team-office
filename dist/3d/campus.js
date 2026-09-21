@@ -45,8 +45,10 @@ export function createCampus(scene, config) {
   // Brand wall with a deliberate inset, slat rhythm and company name.
   box(-.8,1.65,-7.25,8.5,2.25,.12,materials.white);
   box(-.8,2.77,-7.14,8.5,.055,.08,materials.accent);
-  text(config.companyName || 'AI TEAM OFFICE',-.8,2.18,-7.11,7,.62);
-  text(theme==='materials-tech'?'新材料 · 研发 · 产业协同':theme==='creative'?'创意 · 内容 · 品牌协作':'企业协作 · 交付 · 决策',-.8,1.48,-7.1,5,.34);
+  const twoLines=Boolean(config.companySecondaryName);
+  text(config.companyName || 'AI TEAM OFFICE',-.8,twoLines?2.27:2.18,-7.11,7,.62);
+  if(twoLines)text(config.companySecondaryName,-.8,1.83,-7.11,5.5,.48);
+  text(theme==='materials-tech'?'新材料 · 研发 · 产业协同':theme==='creative'?'创意 · 内容 · 品牌协作':'企业协作 · 交付 · 决策',-.8,twoLines?1.35:1.48,-7.1,5,.34);
   for(let i=0;i<10;i++)box(-9+i*.3,1.5,-7.2,.075,2.7,.12,materials.wood);
   const departmentLabels=[];
   departmentLabels.push(text('团队工作区',-1, .045,-4.7,3,.42,true));
