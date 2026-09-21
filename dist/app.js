@@ -122,8 +122,8 @@ function noteList(limit=3){
 const KINDLABEL={internal:'内部文档',external_message:'对外沟通',quote:'报价',hiring:'用人',contract:'合同',ai_staffing:'AI增员',outbound:'对外发送',payment:'付款'};
 let officeSelected = 'chief', officeRenderKey = '';
 let officeOnline = true;
-let office3d = null;
-let officePreview=false,officeRosterKey='';
+let office3d = null, officeSceneControls = null;
+let officePreview=false,officeRosterKey='',officeMountGeneration=0;
 
 const officeRoleColor = { chief: '#4fd6c8', sales: '#5aa9ff', agency: '#e0b45f', hr: '#a98cf0', project: '#5fd39a', finance: '#e0904f', media: '#f0799f', product: '#4fc9e0', research: '#8fa8c8' };
 
@@ -156,19 +156,31 @@ function officeInspector() {
 function officeSection() {
   if(state.product?.office_3d===false)return `<section class="panel"><div class="panel-head"><h2>AI员工工作状态</h2><span class="chip">标准试点工作视图</span></div><div class="roster">${roster()}</div><div class="panel-body"><p class="muted">查看真实任务、讨论、交付和审阅记录。</p></div></section>`;
   const active = state.tasks.filter(t => ['queued', 'running', 'delegated', 'consulting', 'learning'].includes(t.status)).length;
-  return `<section class="office-section" aria-labelledby="office-title"><div class="office-section-head"><div><span class="eyebrow">AI OFFICE · 3D</span><h2 id="office-title">${state.organization?.active?'AI 团队会议室':(officePreview?'会议室预览 · 不召开会议':state.roles.length+'位 AI 员工的办公室')}</h2></div><div class="office-controls"><span class="office-live" id="office-live-tick">${officeOnline ? '真实任务状态' : '连接中断'}</span><button class="button compact" data-action="preview-meeting">${officePreview?'退出预览':'预览会议室'}</button><span class="office-hint">拖动旋转 · 滚轮缩放 · 点工位查看</span></div></div><div class="office-layout"><div class="office-3d-host" id="office-3d-host"><div class="ws-labels" id="office-3d-labels"></div><div class="office-3d-loading">正在加载三维办公室…</div></div><div id="office-inspector-host">${officeInspector()}</div></div>${(state.organization?.active||officePreview)?`<div class="meeting-roster">${state.roles.map(r=>`<button class="button compact" data-office-role="${esc(r.id)}">${esc(r.name.replace(/（待批）/g,''))}</button>`).join('')}</div>`:''}<div class="office-caption"><span>工位状态随真实任务更新 · 画面不代表业务已完成${active ? ' · 推进中 ' + active + ' 项' : ''}</span><button class="link-button" data-view="team">岗位与运行设置 ↗</button></div></section>`;
+  return `<section class="office-section" aria-labelledby="office-title"><div class="office-section-head"><div><span class="eyebrow">AI OFFICE · 3D</span><h2 id="office-title">${state.organization?.active?'AI 团队会议室':(officePreview?'会议室预览 · 不召开会议':state.roles.length+'位 AI 员工的办公室')}</h2></div><div class="office-controls"><span class="office-live" id="office-live-tick">${officeOnline ? '真实任务状态' : '连接中断'}</span><button class="button compact" data-action="preview-meeting">${officePreview?'退出预览':'预览会议室'}</button><a class="button compact" href="/office3d.html" target="_blank" rel="noopener">全屏办公室 ↗</a><span class="office-hint">拖动旋转 · 滚轮缩放 · 点工位查看</span></div></div><div id="office-scene-controls"></div><div class="office-layout"><div class="office-3d-host" id="office-3d-host"><div class="ws-labels" id="office-3d-labels"></div><div class="office-3d-loading">正在加载三维办公室…</div></div><div id="office-inspector-host">${officeInspector()}</div></div>${(state.organization?.active||officePreview)?`<div class="meeting-roster">${state.roles.map(r=>`<button class="button compact" data-office-role="${esc(r.id)}">${esc(r.name.replace(/（待批）/g,''))}</button>`).join('')}</div>`:''}<div class="office-caption"><span>工位状态随真实任务更新 · 画面不代表业务已完成${active ? ' · 推进中 ' + active + ' 项' : ''}</span><button class="link-button" data-view="team">岗位与运行设置 ↗</button></div></section>`;
 }
 /* 挂载 / 更新 / 卸载三维场景。视图切走时释放 WebGL 上下文。 */
+function mountSceneControls() {
+  const holder=document.getElementById('office-scene-controls');
+  if(!holder)return;
+  if(officeSceneControls){officeSceneControls.attach(holder);officeSceneControls.update(state);return;}
+  import('/3d/scene-controls.js').then(m=>{
+    if(!holder.isConnected || holder.childElementCount)return;
+    officeSceneControls=m.createSceneControls({host:holder,state,onChange(){office3d?.configure();},onView(id){office3d?.view(id);}});
+  }).catch(()=>{holder.textContent='场景设置暂时无法加载，请刷新重试。';});
+}
 function mountOffice3D() {
   const host = document.getElementById('office-3d-host');
   const labels = document.getElementById('office-3d-labels');
   if (!host) {
+    officeMountGeneration++;
+    if(officeSceneControls){officeSceneControls.dispose();officeSceneControls=null;}
     if (office3d) { office3d.dispose(); office3d = null; }
     return;
   }
   const rosterKey=state.roles.map(x=>x.id).join(',');
   if(office3d&&officeRosterKey!==rosterKey){office3d.dispose();office3d=null;}
   officeRosterKey=rosterKey;
+  mountSceneControls();
   const sceneState={...state,scene_preview:officePreview,online:officeOnline};
   if (office3d) {
     // 复用已有三维场景：只把画布搬进新容器，绝不在重渲染时重建
@@ -176,14 +188,16 @@ function mountOffice3D() {
     office3d.update(sceneState);
     return;
   }
+  const generation=++officeMountGeneration;
   const loading = host.querySelector('.office-3d-loading');
   let load;
   try { load = import('/3d/office3d.js'); }
   catch (e) { if (loading) loading.textContent = '当前环境不支持动态加载三维场景。'; return; }
   load.then(m => {
+    if(!host.isConnected || generation!==officeMountGeneration)return;
     office3d = m.createOffice({
       host, labels, state:sceneState, selected: officeSelected,
-      onReady() { if (loading) loading.remove(); },
+      onReady() { if (loading) loading.remove();document.querySelectorAll('#office-3d-host .office-3d-loading').forEach(n=>n.remove()); },
       onTick(info) {
         const el = document.getElementById('office-live-tick');
         if (el) el.textContent = (state.organization?.active?'例会场景 · ':officePreview?'会议室预览 · ':'场景运行 ') + info.seconds.toFixed(0) + 's' + (info.walking ? ' · 走动 ' + info.walking + ' 人' : '');

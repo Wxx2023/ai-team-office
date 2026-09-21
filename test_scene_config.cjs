@@ -1,0 +1,30 @@
+// Run: node --test test_scene_config.cjs
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const modulePromise=import('data:text/javascript;base64,'+fs.readFileSync(path.join(__dirname,'dist/3d/scene-config.js')).toString('base64'));
+test('Scene settings validate input and isolate company preferences',async()=>{
+  const {normalizeSceneConfig,resolveSceneConfig,saveSceneConfig}=await modulePromise;
+  const values=new Map();globalThis.localStorage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
+  globalThis.matchMedia=()=>({matches:true});
+  const a={company:{profile_id:'a',company_name:'甲公司'}},b={company:{profile_id:'b',company_name:'乙公司'}};
+  assert.equal(resolveSceneConfig(a).companyName,'甲公司');
+  assert.equal(resolveSceneConfig(a).reducedMotion,true);
+  saveSceneConfig(a,{template:'creative',companyName:'甲新名称',quality:'low',showDepartments:false,reducedMotion:false});
+  assert.equal(resolveSceneConfig(a).accent,'#9b61ca');
+  assert.equal(resolveSceneConfig(b).template,'materials-tech');
+  assert.equal(resolveSceneConfig(b).companyName,'乙公司');
+  assert.equal(resolveSceneConfig(a).showDepartments,false);
+  assert.equal(resolveSceneConfig(a).reducedMotion,false);
+  assert.equal(resolveSceneConfig({...a,company:{...a.company,company_name:'更名'}}).companyName,'甲新名称');
+  const safe=normalizeSceneConfig({template:'__proto__',accent:'url(https://invalid)',companyName:'<script>\u0000'+ 'x'.repeat(200),quality:'ultra'});
+  assert.equal(safe.template,'materials-tech');assert.equal(safe.accent,'#089fba');assert.equal(safe.quality,'auto');
+  assert.ok(safe.companyName.length<=64);assert.ok(!/[<>\u0000]/.test(safe.companyName));
+  for(const k of values.keys())values.set(k,'{broken');
+  assert.equal(resolveSceneConfig(a).companyName,'甲公司');
+  globalThis.localStorage={getItem(){throw Error('blocked')},setItem(){throw Error('blocked')}};
+  assert.equal(resolveSceneConfig(a).template,'materials-tech');
+  assert.throws(()=>saveSceneConfig(a,{quality:'high'}),/blocked/);
+  delete globalThis.localStorage;delete globalThis.matchMedia;
+});

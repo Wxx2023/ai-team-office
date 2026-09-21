@@ -1,17 +1,14 @@
-/* 钧御 · 九岗位 3D 办公室（可嵌入模块）
-   真实三维场景：房间、办公桌、工学椅、显示器、键盘、绿植，以及九位 3D 人形员工。
-   动作分三类，幅度都按「十米外看得见」设计：
-     待命 —— 呼吸起伏、偶尔转头张望、按调度起身沿通道走一圈再回座
-     处理中 —— 大幅打字、身体前倾、头部随屏幕微动、屏幕滚动
-     交接中 —— 金色，动作放缓
-   屏幕内容与工位状态全部取自真实任务队列。
-
-   用法：const office = createOffice({ host, labels, state, selected, onSelect });
-        office.update(state) / office.select(id) / office.dispose() */
+/* 可配置 AI 办公园区：真实任务状态驱动屏幕、参会名单与发言。
+   固定办公桌/座椅，员工独立执行起身 → 通道行走 → 入座 → 会后返回。
+   scene_preview 仅切换本地展示，不创建会议或修改任务。
+   createOffice({host, labels, state, selected, onSelect}) */
 import * as THREE from './vendor/three.module.js';
 import { GLTFLoader } from './vendor/GLTFLoader.js';
 import { clone as skeletonClone } from './vendor/SkeletonUtils.js';
 import { OrbitControls } from './vendor/OrbitControls.js';
+import { batchStaticFurniture } from './static-furniture.js';
+import { createCampus } from './campus.js';
+import { resolveSceneConfig } from './scene-config.js';
 
 const HEIGHT = 3.5, ROOM = 13;
 const DESK_W = 1.7, DESK_D = 0.85, DESK_H = 0.75;
@@ -53,7 +50,7 @@ function seatedOffsetY(root) {
   if (!hips) return 0;
   const v = new THREE.Vector3();
   hips.getWorldPosition(v);
-  return -(v.y - 0.5);          // 让臀部落在坐垫高度
+  return -(v.y - 0.6);          // 髋骨中心高于坐垫，让脚掌落地而不是穿过地面
 }
 
 function makeChair() {
@@ -86,7 +83,7 @@ function makeChair() {
 
 function makeDesk() {
   const g = new THREE.Group();
-  const top = new THREE.Mesh(new THREE.BoxGeometry(DESK_W, 0.05, DESK_D), mat(0x44637f, 0.72, 0.08));
+  const top = new THREE.Mesh(new THREE.BoxGeometry(DESK_W, 0.05, DESK_D), mat(0xd5c2a0, 0.72, 0.08));
   top.position.set(0, DESK_H, 0); top.castShadow = top.receiveShadow = true; g.add(top);
   const legMat = mat(0x1a2b3c, 0.5, 0.5);
   for (const sx of [-1, 1]) {
@@ -151,7 +148,7 @@ function drawScreen(u, st) {
     g.fillRect(18, 124 + i * 30, 90 + ((i * 53) % 190), 12);
   }
   g.globalAlpha = 1; g.fillStyle = '#3f6a80'; g.font = '16px "Microsoft YaHei",sans-serif';
-  g.fillText('JUNYU · AI OFFICE', 18, c.height - 14);
+  g.fillText('AI TEAM · WORKSPACE', 18, c.height - 14);
   u.tex.needsUpdate = true;
   u.screenMat.emissiveIntensity = busy ? 1.5 : (st.mode === 'idle' ? 0.55 : 1.0);
 }
@@ -161,6 +158,7 @@ export function createOffice(opts) {
   let host = opts.host, labelLayer = opts.labels;
   const onSelect = opts.onSelect || (() => {});
   let state = opts.state, selected = opts.selected || 'chief';
+  let sceneConfig = resolveSceneConfig(state);
   const units = {}, pickables = [];
   let disposed = false, built = false, nextWalkAt = 1;
 
@@ -169,26 +167,26 @@ export function createOffice(opts) {
   host.appendChild(canvas);
 
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.shadowMap.enabled = true;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, sceneConfig.quality === 'low' ? 1 : sceneConfig.quality === 'high' ? 2 : 1.25));
+  renderer.shadowMap.enabled = sceneConfig.quality !== 'low';
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.05;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x070d16);
-  scene.fog = new THREE.Fog(0x070d16, 15, 36);
+  scene.background = new THREE.Color(0xe4edf0);
+  scene.fog = new THREE.Fog(0xe4edf0, 35, 80);
 
   const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 120);
-  camera.position.set(4.7, 2.45, 7.0);
+  camera.position.set(12, 15, 20);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.target.set(0, 1.0, 0);
+  controls.target.set(0, 0, 3);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
   controls.minDistance = 4;
-  controls.maxDistance = 22;
+  controls.maxDistance = 42;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.update();
 
@@ -200,65 +198,103 @@ export function createOffice(opts) {
   base.position.y=.36; conference.add(base);
   const light = new THREE.Mesh(new THREE.TorusGeometry(2.55,.025,8,80),new THREE.MeshBasicMaterial({color:0x4fd6c8}));
   light.rotation.x=Math.PI/2;light.scale.y=.72;light.position.y=.9;conference.add(light);
-  for(let i=0;i<9;i++){const a=i*Math.PI*2/9;const pad=new THREE.Mesh(new THREE.BoxGeometry(.35,.012,.25),mat(0x6dceca));pad.position.set(Math.sin(a)*2.18,.9,Math.cos(a)*1.54);pad.rotation.y=a;conference.add(pad);}
-  conference.visible=false;scene.add(conference);
+  for(let i=0;i<state.roles.length;i++){const a=i*Math.PI*2/state.roles.length;const pad=new THREE.Mesh(new THREE.BoxGeometry(.35,.012,.25),mat(0x6dceca));pad.position.set(Math.sin(a)*2.18,.9,Math.cos(a)*1.54);pad.rotation.y=a;conference.add(pad);}
+  conference.position.z=7.3;conference.visible=true;scene.add(conference);
   let conferenceMode=false;
   function isMeeting(){return Boolean(state.organization?.active || state.scene_preview);}
+  function meetingMembers(){
+    const rows=state.organization?.active?.participants;
+    return rows?.length ? new Set(['chief',...rows.map(r=>r.role)]) : new Set(state.roles.map(r=>r.id));
+  }
+  function meetingSpeaking(u){
+    const m=state.organization?.active;
+    return Boolean(!state.scene_preview && m && ((m.participants||[]).some(t=>t.role===u.role.id && t.status==='running') || (state.tasks||[]).some(t=>t.role===u.role.id && t.status==='running' && (t.parent_id===m.id || t.id===m.id))));
+  }
   function applyRoom(){
-    const next=isMeeting();
-    if(next!==conferenceMode){camera.position.set(next?5:4.7,next?5.8:2.45,7);controls.target.set(0,1,0);}
-    conferenceMode=next;conference.visible=next;
-    Object.values(units).forEach((u,i)=>{
-      if(u.walk && (next || next!==conferenceMode))sitDown(u);
-      u.workObjects.forEach(o=>o.visible=!next);
-      const a=i*Math.PI*2/Math.max(state.roles.length,1);
-      const x=Math.sin(a)*3.45,z=Math.cos(a)*2.7;
-      u.targetPosition=next?new THREE.Vector3(x,0,z):u.officePosition;
-      u.targetRotation=next?Math.atan2(-x,-z):0;
+    const next=isMeeting(), members=meetingMembers();
+    if(next!==conferenceMode){camera.position.set(...(next?[8,9,16]:[12,15,20]));controls.target.set(0,next?.8:0,next?7.3:3);}
+    conferenceMode=next;conference.visible=true;
+    Object.values(units).forEach(u=>{
+      const destination=next && members.has(u.role.id)?'meeting':'office';
+      if(u.destination!==destination) routeToSeat(u,destination);
     });
     canvas.dataset.scene=next?'meeting':'office';
+  }
+  function restoreRig(u){
+    u.mixer.stopAllAction();
+    u.rest.forEach(r=>{r.b.position.copy(r.p);r.b.quaternion.copy(r.q);r.b.scale.copy(r.s);});
+  }
+  function setWorld(u,x,y,z){u.person.position.set(x-u.officePosition.x,y,z-u.officePosition.z);}
+  function routeToSeat(u,destination){
+    const here=u.person.getWorldPosition(new THREE.Vector3());
+    const dest=destination==='meeting'?u.meetingSeat:u.officeSeat;
+    u.destination=destination;u.gesture=0;u.walk=null;
+    const side=here.x<0?-4.3:4.3;
+    const points=[];
+    if(here.z<3.6){points.push([here.x,here.z-.35],[side,here.z-.35],[side,3.7]);}
+    else {
+      // Retrace an outer ellipse before using the aisle, also on mid-journey reversal.
+      const a=Math.atan2(here.x/4.3,(here.z-7.3)/3.5),end=side<0?-Math.PI/2:Math.PI/2;
+      const radius=Math.max(1,Math.hypot(here.x/4.3,(here.z-7.3)/3.5));
+      points.push([Math.sin(a)*4.3*radius,7.3+Math.cos(a)*3.5*radius]);
+      const delta=Math.atan2(Math.sin(end-a),Math.cos(end-a));
+      for(let n=1;n<=8;n++){const angle=a+delta*n/8;points.push([Math.sin(angle)*4.3*radius,7.3+Math.cos(angle)*3.5*radius]);}
+      points.push([side,7.3],[side,3.7]);
+    }
+    if(destination==='meeting'){
+      // Approach around the outside of the ellipse, never through the tabletop.
+      const angle=Math.atan2(dest.x,(dest.z-7.3)*3.45/2.7);
+      const start=side<0?-Math.PI/2:Math.PI/2;
+      let delta=Math.atan2(Math.sin(angle-start),Math.cos(angle-start));
+      points.push([side,7.3]);
+      for(let n=1;n<=8;n++){const a=start+delta*n/8;points.push([Math.sin(a)*4.3,7.3+Math.cos(a)*3.5]);}
+      points.push([dest.x,dest.z]);
+    }else{points.push([side,dest.z-.35],[dest.x,dest.z-.35],[dest.x,dest.z]);}
+    const wasSeated=u.phase==='seated';
+    restoreRig(u);
+    u.motion={points,index:0,time:0,startY:here.y};
+    u.phase=wasSeated?'standing':'walking';
+    if(sceneConfig.reducedMotion){setWorld(u,dest.x,u.home.y,dest.z);finishSeat(u);}
+    else if(!wasSeated && u.walkAction)u.walkAction.reset().play();
+  }
+  function finishSeat(u){
+    restoreRig(u);poseSeatedBones(u.person);
+    const seat=u.destination==='meeting'?u.meetingSeat:u.officeSeat;
+    setWorld(u,seat.x,u.home.y,seat.z);u.person.rotation.y=seat.angle;
+    u.phase='seated';u.motion=null;
+  }
+  function advanceMotion(u,dt){
+    if(!u.motion)return false;
+    const m=u.motion,p=u.person;m.time+=dt;
+    if(u.phase==='standing' || u.phase==='sitting'){
+      const k=Math.min(m.time/.65,1), seated=u.phase==='standing'?1-k:k;
+      u.rest.forEach(r=>r.b.quaternion.copy(r.q).slerp(r.seated,seated));
+      p.position.y=u.home.y*seated;
+      if(k===1){if(u.phase==='sitting')finishSeat(u);else{u.phase='walking';m.time=0;if(u.walkAction)u.walkAction.reset().play();}}
+      return true;
+    }
+    u.mixer.update(dt);p.position.y=0;
+    const target=m.points[m.index],x=p.position.x+u.officePosition.x,z=p.position.z+u.officePosition.z;
+    const dx=target[0]-x,dz=target[1]-z,d=Math.hypot(dx,dz),step=WALK_SPEED*dt;
+    if(d>0.001)p.rotation.y=Math.atan2(dx,dz);
+    const k=d<=step?1:step/d;setWorld(u,x+dx*k,0,z+dz*k);
+    if(d<=step){m.index++;if(m.index>=m.points.length){restoreRig(u);u.phase='sitting';m.time=0;p.rotation.y=(u.destination==='meeting'?u.meetingSeat:u.officeSeat).angle;}}
+    return true;
   }
   const clock = new THREE.Clock();
   let lastTick = -1;
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
 
-  /* --- 房间 --- */
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(ROOM, 0.2, ROOM), mat(0x0c1926, 0.9, 0.02));
-  floor.position.y = -0.1; floor.receiveShadow = true; scene.add(floor);
-  const grid = new THREE.GridHelper(ROOM, 26, 0x1d3348, 0x16293e);
-  grid.position.y = 0.005; grid.material.opacity = 0.5; grid.material.transparent = true; scene.add(grid);
-  const wallMat = mat(0x182b3f, 0.95, 0.02);
-  const back = new THREE.Mesh(new THREE.BoxGeometry(ROOM, HEIGHT, 0.2), wallMat);
-  back.position.set(0, HEIGHT / 2, -ROOM / 2); back.receiveShadow = true; scene.add(back);
-  const sideWalls=[];
-  for (const sx of [-1, 1]) {
-    const side = new THREE.Mesh(new THREE.BoxGeometry(0.2, HEIGHT, ROOM), wallMat);
-    side.position.set(sx * ROOM / 2, HEIGHT / 2, 0); side.receiveShadow = true; scene.add(side);
-    sideWalls.push({mesh:side,sx});
-  }
-  // 天花板只从房间内侧可见，否则会挡住俯视镜头（曾导致整个场景看不见）
-  const ceilMat = mat(0x0a1622, 0.95, 0.02); ceilMat.side = THREE.BackSide;
-  const ceiling = new THREE.Mesh(new THREE.BoxGeometry(ROOM, 0.2, ROOM), ceilMat);
-  ceiling.position.y = HEIGHT; scene.add(ceiling);
-  const lampMat = new THREE.MeshStandardMaterial({ color: 0xdff3ff, emissive: 0xbfe6ff, emissiveIntensity: 1.5, roughness: 0.4 });
-  const roofLamps=[];
-  for (const z of [-3.4, 0, 3.4]) {
-    const lamp = new THREE.Mesh(new THREE.BoxGeometry(4.6, 0.08, 0.34), lampMat);
-    lamp.position.set(0, HEIGHT - 0.14, z); scene.add(lamp);
-    roofLamps.push(lamp);
-  }
-  const boardMat = new THREE.MeshStandardMaterial({ color: 0x11253a, emissive: 0x1b4a5c, emissiveIntensity: 0.55, roughness: 0.6 });
-  const board = new THREE.Mesh(new THREE.BoxGeometry(4.4, 1.25, 0.08), boardMat);
-  board.position.set(0, 2.0, -ROOM / 2 + 0.16); scene.add(board);
+  let campus = createCampus(scene, sceneConfig);
 
   /* --- 灯光 --- */
-  scene.add(new THREE.HemisphereLight(0x8fc4ff, 0x0a1420, 0.55));
-  const key = new THREE.DirectionalLight(0xd8ecff, 1.15);
+  scene.add(new THREE.HemisphereLight(0xe6f5ff, 0x728f91, 2));
+  const key = new THREE.DirectionalLight(0xfff5df, 2.4);
   key.position.set(5.5, 9.5, 6.5); key.castShadow = true;
-  key.shadow.mapSize.set(2048, 2048);
+  key.shadow.mapSize.set(sceneConfig.quality==='high'?2048:1024,sceneConfig.quality==='high'?2048:1024);
   key.shadow.camera.near = 1; key.shadow.camera.far = 30;
   key.shadow.camera.left = -9; key.shadow.camera.right = 9;
-  key.shadow.camera.top = 9; key.shadow.camera.bottom = -9;
+  key.shadow.camera.top = 18; key.shadow.camera.bottom = -12;
   key.shadow.bias = -0.0016; scene.add(key);
   const fill = new THREE.DirectionalLight(0x6fb3ff, 0.35);
   fill.position.set(-6, 5, -5); scene.add(fill);
@@ -284,6 +320,13 @@ export function createOffice(opts) {
     return { mode: 'idle', label: '待命', task: latest };
   }
 
+  function employeeCaption(u){
+    if(u.phase==='standing')return '起身中';
+    if(u.phase==='walking')return u.destination==='meeting'?'前往会议室':'返回工位';
+    if(u.phase==='sitting')return '入座中';
+    const st=u.state||{mode:'idle'};
+    return u.destination==='meeting' ? (state.scene_preview?'会议室预览':(meetingSpeaking(u)?'正在汇报 / 讨论':(['paused','offline'].includes(st.mode)?st.label:'参会 · 等待发言'))) : (STATUS_TEXT[st.mode] || st.label);
+  }
   function applyState() {
     if (!built) return;
     applyRoom();
@@ -294,13 +337,11 @@ export function createOffice(opts) {
       u.state = st;
       u.label.className = 'ws-label ' + st.mode + (selected === r.id ? ' selected' : '');
       u.label.querySelector('b').textContent = conferenceMode && r.name.length>8 ? r.name.slice(0,8)+'…' : r.name;
-      u.label.querySelector('span').textContent = conferenceMode ? (state.scene_preview?'会议室预览':(st.mode==='working'?'正在发言 / 整理':(['paused','offline'].includes(st.mode)?st.label:'参会 · 等待发言'))) : (STATUS_TEXT[st.mode] || st.label);
+      u.label.querySelector('span').textContent = employeeCaption(u);
       u.label.style.setProperty('--ws', STATUS_COLOR[st.mode] || '#54708a');
       drawScreen(u, st);
       u.screenMat.color.copy(new THREE.Color(ROLE_COLOR[r.id] || 0x4fd6c8)).lerp(new THREE.Color(0xffffff), 0.25);
       if (u.ring) u.ring.material.color.set(STATUS_COLOR[st.mode] || '#54708a');
-      if (u.walk && u.walk.kind === 'wander' && st.mode !== 'idle') sitDown(u);
-      if (u.walk && u.walk.kind === 'visit' && st.mode === 'working') sitDown(u);
       // 新完成的成果 → 起身示意
       const doneAt = state.tasks.filter(t => t.role === r.id && t.status === 'completed').map(t => t.updated_at).sort().pop();
       if (u.doneAt && doneAt && doneAt !== u.doneAt) celebrate(u);
@@ -309,54 +350,7 @@ export function createOffice(opts) {
   }
 
   /* 任务完成时起身示意一下，再回座 */
-  function celebrate(u) {
-    if (u.gesture || u.walk) return;
-    u.gesture = 2.8;
-    if (u.agreeAction) { u.agreeAction.reset(); u.agreeAction.play(); }
-    else if (u.walkAction) { u.mixer.stopAllAction(); poseSeatedBones(u.person); }
-  }
-  /* 幕僚长在交接时走到对应工位旁站一会儿 */
-  function startVisit(chief, target) {
-    if (chief.walk || chief.gesture) return;
-    const tx = target.group.position.x, tz = target.group.position.z;
-    const path = [
-      new THREE.Vector2(chief.home.x, chief.home.z),
-      new THREE.Vector2(tx, tz + 1.15),
-      new THREE.Vector2(chief.home.x, chief.home.z)
-    ];
-    chief.walk = { kind: 'visit', path, seg: 0, t: 0, hold: 0, dwellAfter: 0, dwell: 5 };
-    chief.visitTarget = target.role.id;
-    if (chief.walkAction) { chief.walkAction.reset(); chief.walkAction.setLoop(THREE.LoopRepeat); chief.walkAction.play(); }
-  }
-
-  function sitDown(u) {
-    if (!u.walk) return;
-    u.walk = null;
-    if (u.walkAction) u.walkAction.stop();
-    if (u.mixer) u.mixer.stopAllAction();
-    poseSeatedBones(u.person);
-    u.person.position.set(u.home.x, u.home.y, u.home.z);
-    u.person.rotation.y = 0;
-    u.person.scale.setScalar(1);
-  }
-
-  function startWalk(u, dwellAfter, dwell) {
-    if (u.walk || u.state.mode !== 'idle') return;
-    // 从最近的环线点出发，绕一圈回到最近点
-    let best = 0, bd = Infinity;
-    WALK_LOOP.forEach((p, i) => {
-      const d = (p[0] - u.home.x) ** 2 + (p[1] - u.home.z) ** 2;
-      if (d < bd) { bd = d; best = i; }
-    });
-    const path = [new THREE.Vector2(u.home.x, u.home.z)];
-    const a = WALK_LOOP[best], b = WALK_LOOP[(best + 1) % WALK_LOOP.length];
-    path.push(new THREE.Vector2(a[0], a[1]));
-    path.push(new THREE.Vector2(b[0], b[1]));
-    path.push(new THREE.Vector2(u.home.x, u.home.z));
-    u.walk = { kind: 'wander', path, seg: 0, t: 0, hold: 0, dwellAfter: dwellAfter === undefined ? -1 : dwellAfter, dwell: dwell || 0 };
-    if (u.walkAction) { u.walkAction.reset(); u.walkAction.setLoop(THREE.LoopRepeat); u.walkAction.play(); }
-  }
-
+  function celebrate(u) { u.lastDraw=0; }
   /* --- 建工位 --- */
   async function build() {
     const gltf = await new GLTFLoader().loadAsync('./3d/models/Xbot.glb');
@@ -401,7 +395,9 @@ export function createOffice(opts) {
           o.material = m;
         }
       });
+      const rest=[];person.traverse(b=>{if(b.isBone)rest.push({b,p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()});});
       poseSeatedBones(person);
+      rest.forEach(r=>r.seated=r.b.quaternion.clone());
       const off = seatedOffsetY(person);
       person.position.set(0, off, -0.72);
       g.add(person);
@@ -434,14 +430,18 @@ export function createOffice(opts) {
       label.innerHTML = '<b></b><span></span>';
       labelLayer.appendChild(label);
 
-      units[r.id] = {
-        workObjects,officePosition:g.position.clone(),targetPosition:g.position.clone(),targetRotation:0,
+      const seatIndex=state.roles.findIndex(row=>row.id===r.id),a=seatIndex*Math.PI*2/state.roles.length;
+      const meetingSeat={x:Math.sin(a)*3.45,z:7.3+Math.cos(a)*2.7,angle:Math.atan2(-Math.sin(a)*3.45,-Math.cos(a)*2.7)};
+      const meetingChair=makeChair();meetingChair.position.set(meetingSeat.x,0,meetingSeat.z);meetingChair.rotation.y=meetingSeat.angle;scene.add(meetingChair);
+      units[r.id] = {rest,hit,meetingChair,meetingSeat,officeSeat:{x,z:z-.72,angle:0},destination:'office',phase:'seated',motion:null,
+        workObjects,officeChair:chair,officePosition:g.position.clone(),targetPosition:g.position.clone(),targetRotation:0,
         group: g, canvas: monitor.canvas, tex: monitor.tex, screenMat: monitor.screenMat,
         person, ring, label, role: r, bones: b, mixer, walkAction, agreeAction,
         home: new THREE.Vector3(0, off, -0.72),
         seed: Math.random() * 100, walk: null, walkCooldown: 6 + Math.random() * 22
       };
     }
+    batchStaticFurniture(scene,Object.values(units).flatMap(u=>[...u.workObjects,u.officeChair,u.meetingChair]));
     built = true;
     applyState();
     if (opts.onReady) opts.onReady();
@@ -464,6 +464,7 @@ export function createOffice(opts) {
 
   function resize() {
     const w = Math.max(320, host.clientWidth || 800), h = Math.max(260, host.clientHeight || 520);
+    renderer.shadowMap.enabled=sceneConfig.quality==='high' || (sceneConfig.quality==='auto' && w>=700);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.fov=Math.min(85,2*Math.atan(Math.tan(42*Math.PI/360)*Math.max(1,1.65/camera.aspect))*180/Math.PI);
@@ -479,78 +480,28 @@ export function createOffice(opts) {
   function animate() {
     if (disposed) return;
     raf = requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05);
+    const dt = Math.min(clock.getDelta(), 0.1);
     elapsed += dt;
     const t = elapsed;
-    ceiling.visible=camera.position.y<HEIGHT-.2;
-    roofLamps.forEach(l=>l.visible=ceiling.visible);
-    sideWalls.forEach(w=>w.mesh.visible=camera.position.x*w.sx<ROOM/2-.2);
 
-    // 交接时：幕僚长走到等待交接的工位旁站一会儿
-    if (built && !conferenceMode) {
-      const chief = units['chief'];
-      const target = Object.values(units).find(u => u !== chief && u.state && u.state.mode === 'handoff');
-      if (chief && !target) chief.visitTarget = null;
-      else if (chief && target && chief.visitTarget !== target.role.id) startVisit(chief, target);
-    }
-
-    // 调度：每隔几秒让一位待命员工起身走一圈
-    if (built && !conferenceMode && t > nextWalkAt) {
-      nextWalkAt = t + 4 + Math.random() * 5;
-      const walking = Object.values(units).filter(u => u.walk).length;
-      const candidates = walking < 3 ? Object.values(units).filter(u => !u.walk && u.state && u.state.mode === 'idle') : [];
-      if (candidates.length) {
-        const pick = candidates[Math.floor(Math.random() * candidates.length)];
-        startWalk(pick);
-      }
-    }
 
     for (const id in units) {
       const u = units[id];
       if (!u.person) continue;
-      u.group.position.lerp(u.targetPosition,Math.min(1,dt*3));
-      const diff=Math.atan2(Math.sin(u.targetRotation-u.group.rotation.y),Math.cos(u.targetRotation-u.group.rotation.y));
-      u.group.rotation.y+=diff*Math.min(1,dt*3);
       const st = u.state || { mode: 'idle' };
       const p = u.person, B = u.bones;
-      const busy = st.mode === 'working', handoff = st.mode === 'handoff';
-
-      if (u.gesture > 0) {
-        /* ---- 起身示意：交给骨骼动画驱动，结束时回到坐姿 ---- */
-        u.gesture -= dt;
-        if (u.mixer) u.mixer.update(dt);
-        p.position.set(0, 0, u.home.z);
-        p.rotation.y = 0;
-        if (u.gesture <= 0) {
-          u.gesture = 0;
-          if (u.mixer) u.mixer.stopAllAction();
-          poseSeatedBones(p);
-          p.position.set(0, u.home.y, u.home.z);
-        }
-        continue;
-      }
-
-      if (u.walk) {
-        /* ---- 走动 ---- */
-        if (u.mixer) u.mixer.update(dt);
-        const w = u.walk;
-        if (w.hold > 0) { w.hold -= dt; continue; }      // 到点后原地停留
-        const a = w.path[w.seg], b2 = w.path[w.seg + 1];
-        if (!a || !b2) { sitDown(u); continue; }
-        const segLen = a.distanceTo(b2);
-        w.t += (WALK_SPEED * dt) / Math.max(segLen, 0.001);
-        const k = Math.min(w.t, 1);
-        const px = a.x + (b2.x - a.x) * k, pz = a.y + (b2.y - a.y) * k;
-        p.position.set(px - u.group.position.x, 0, pz - u.group.position.z);
-        p.rotation.y = Math.atan2(b2.x - a.x, b2.y - a.y);
-        if (k >= 1) { if (w.dwellAfter === w.seg) w.hold = w.dwell; w.seg++; w.t = 0; if (w.seg >= w.path.length - 1) sitDown(u); }
-        continue;
-      }
+      const busy = u.destination==='meeting'?meetingSpeaking(u):st.mode==='working', handoff = st.mode === 'handoff';
+      const moved=advanceMotion(u,dt);
+      if(u.labelPhase!==u.phase){u.label.querySelector('span').textContent=employeeCaption(u);u.labelPhase=u.phase;}
+      u.hit.position.set(p.position.x,p.position.y+1,p.position.z);
+      u.ring.position.set(p.position.x,.012,p.position.z);
+      if(moved)continue;
+      if(sceneConfig.reducedMotion)continue;
 
       /* ---- 坐姿动作 ---- */
       const spd = busy ? 2.6 : (handoff ? 1.5 : 1.15);       // 呼吸频率
       const amp = busy ? 0.034 : (st.mode === 'idle' ? 0.030 : 0.016); // 起伏幅度（米）
-      p.position.y = u.home.y + Math.sin(t * spd + u.seed) * amp;
+      p.position.y = u.home.y; // 呼吸只作用于上身，双脚保持落地。
       // 躯干：呼吸 + 忙碌时前倾
       if (B.spine) B.spine.rotation.x = 0.05 + (busy ? 0.09 : 0) + Math.sin(t * spd * 0.9 + u.seed) * 0.035;
       if (B.spine0) B.spine0.rotation.x = 0.07 + (busy ? 0.05 : 0) + Math.sin(t * spd * 0.7 + u.seed) * 0.02;
@@ -578,7 +529,7 @@ export function createOffice(opts) {
     // 每 0.5 秒回报一次运行状态：既是有用信息，也便于确认场景确实在跑
     if (opts.onTick && t - lastTick > 0.5) {
       lastTick = t;
-      opts.onTick({ seconds: t, walking: Object.values(units).filter(u => u.walk).length, built });
+      opts.onTick({ seconds: t, walking: Object.values(units).filter(u => u.phase==='walking').length, built });
     }
 
 
@@ -586,16 +537,25 @@ export function createOffice(opts) {
 
   function updateLabels() {
     const w = host.clientWidth, h = host.clientHeight;
-    for (const id in units) {
-      const u = units[id]; if (!u.label) continue;
-      const px = u.walk ? u.group.position.x + u.person.position.x : u.group.position.x;
-      const pz = u.walk ? u.group.position.z + u.person.position.z : u.group.position.z;
-      _v.set(px, u.walk ? 2.35 : 1.95, pz + 0.35);
+    const occupied=[];
+    const ordered=Object.values(units).sort((a,b)=>(b.role.id===selected?100:b.state?.mode==='working'?50:0)-(a.role.id===selected?100:a.state?.mode==='working'?50:0));
+    for (const u of ordered) {
+      const id=u.role.id;if (!u.label) continue;
+      const px = u.group.position.x + u.person.position.x;
+      const pz = u.group.position.z + u.person.position.z;
+      _v.set(px, u.phase==='walking'?2.1:1.95, pz + 0.1);
       _v.project(camera);
       // Keep the meeting table readable; everyone remains selectable via the seat or roster.
       const showLabel=!conferenceMode || id===selected || u.state?.mode==='working';
-      u.label.style.display = _v.z < 1 && showLabel ? 'block' : 'none';
-      u.label.style.transform = `translate(-50%,-100%) translate(${(_v.x * .5 + .5) * w}px,${(-_v.y * .5 + .5) * h}px)`;
+      const x=(_v.x*.5+.5)*w,y=(-_v.y*.5+.5)*h;
+      u.label.style.display='block';
+      const lw=u.label.offsetWidth,lh=u.label.offsetHeight;
+      const rect={l:x-lw/2-3,r:x+lw/2+3,t:y-lh-3,b:y+3};
+      const overlap=occupied.some(o=>rect.l<o.r&&rect.r>o.l&&rect.t<o.b&&rect.b>o.t);
+      const visible=_v.z<1 && _v.z>-1 && showLabel && x>0 && x<w && y>0 && y<h && (!overlap || id===selected);
+      u.label.style.display=visible?'block':'none';
+      if(visible)occupied.push(rect);
+      u.label.style.transform=`translate(-50%,-100%) translate(${x}px,${y}px)`;
     }
   }
 
@@ -626,11 +586,31 @@ export function createOffice(opts) {
       }
       resize();
     },
-    update(next) { state = next; applyState(); },
+    update(next) {
+      state = next;
+      const resolved=resolveSceneConfig(state);
+      if(JSON.stringify(resolved)!==JSON.stringify(sceneConfig)){sceneConfig=resolved;campus.dispose();campus=createCampus(scene,sceneConfig);resize();}
+      applyState();
+    },
     select(id) { selected = id; applyState(); },
     resize,
+    configure() {
+      sceneConfig = resolveSceneConfig(state);
+      campus.dispose(); campus = createCampus(scene, sceneConfig);
+      renderer.setPixelRatio(Math.min(devicePixelRatio, sceneConfig.quality === 'low' ? 1 : sceneConfig.quality === 'high' ? 2 : 1.25));
+      renderer.shadowMap.enabled = sceneConfig.quality !== 'low';
+      const size=sceneConfig.quality==='high'?2048:1024;
+      if(key.shadow.mapSize.x!==size){key.shadow.map?.dispose();key.shadow.map=null;key.shadow.mapSize.set(size,size);}
+      if(sceneConfig.reducedMotion)Object.values(units).filter(u=>u.motion).forEach(finishSeat);
+      resize();
+    },
+    view(id) {
+      const views = { overview:[[12,15,20],[0,0,3]], office:[[7,9,10],[0,.6,0]], meeting:[[8,9,16],[0,.8,7.3]], lab:[[13,8,7],[7,1,-.5]], reception:[[-13,8,15],[-7,1,7]] };
+      const v=views[id] || views.overview; camera.position.set(...v[0]); controls.target.set(...v[1]);controls.update();
+    },
     /* 让指定岗位立刻起身走一圈，供验收与演示 */
-    walk(id) { const u = units[id]; if (u) startWalk(u); },
+    walk(id) { const u = units[id]; if (u) routeToSeat(u,u.destination==='meeting'?'office':'meeting'); },
+    diagnostics() {scene.updateMatrixWorld(true);return {built,meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,phase:u.phase,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>钧御 · 三维办公室（全屏）</title>
+<title>AI 团队 · 三维办公室</title><link rel="stylesheet" href="/3d/scene-controls.css">
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#070d16;color:#dbe7f4;
     font-family:Inter,'Microsoft YaHei','PingFang SC',sans-serif}
@@ -27,12 +27,20 @@
     text-decoration:none;border-bottom:1px dashed #2f6f78}
   #loading{position:fixed;inset:0;display:grid;place-items:center;z-index:4;background:#070d16;
     font-size:14px;color:#64809a}
+
+  header{background:linear-gradient(180deg,#142c3be8,#142c3b00);padding-bottom:40px}
+  #scene-settings{position:fixed;left:24px;top:95px;z-index:8;max-width:calc(100vw - 48px)}
+  #employee-info{position:fixed;right:24px;bottom:60px;z-index:6;background:#f5fbf4ed;color:#173747;border:1px solid #8caeb8;border-radius:12px;padding:14px 18px;width:240px;box-shadow:0 4px 20px #102f3422}
+  #employee-info h2{font-size:17px;margin:0 0 8px}#employee-info p{font-size:12px;margin:5px 0;line-height:1.6;overflow-wrap:anywhere}
+  .hint{color:#274b60;background:#edf5f1db;padding:7px;border-radius:6px;max-width:65vw}
+  @media(max-width:600px){header{padding:14px;gap:8px}header h1{font-size:15px}#meta{max-width:140px;font-size:11px}#scene-settings{left:14px;top:90px;max-width:calc(100vw - 28px)}#employee-info{right:14px;bottom:60px;width:190px}.hint{left:14px;bottom:8px;font-size:10px}.back{right:14px;bottom:16px}}
 </style>
 </head><body>
 <div id="host"><div class="ws-labels" id="labels"></div></div>
+<div id="scene-settings"></div><aside id="employee-info" hidden aria-live="polite"></aside>
 <div id="loading">正在加载三维办公室…</div>
 <header>
-  <div><div class="eyebrow">JUNYU · 3D AI OFFICE</div><h1>九位AI员工 · 三维办公场景</h1></div>
+  <div><div class="eyebrow">AI TEAM · WORKSPACE</div><h1>AI 团队 · 三维办公场景</h1></div>
   <div id="meta">连接中…</div>
 </header>
 <div class="hint">拖动旋转 · 滚轮缩放 · 右键平移 · 点工位查看</div>

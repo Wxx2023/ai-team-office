@@ -58,3 +58,10 @@
 **/*state.json
 **/*logs.json
 **/export-*.json
+
+!/test_scene_config.cjs
+!/qa_scene_upgrade.cjs
+!/test_scene_motion.cjs
+!/test_office_motion.mjs
+!/qa_scene_controls.cjs
+!/商业化交付/三维办公室使用说明.md
