@@ -26,8 +26,9 @@ import zipfile
 ROOT = Path(__file__).resolve().parent
 FIXTURE_KEY = 'sk-fictional-roundtrip-credential-not-a-real-api-key'
 RESULT = dict(status='completed', summary='模拟接口交付：虚构公司资料核对',
-    report='【隔离验收模拟响应】事实：虚构公司已建立空台账。建议：先补齐项目目标和负责人。此文为固定测试样本，不代表真实模型推理质量。',
-    missing_inputs=['虚构项目的负责人尚未录入'], evidence=['隔离测试固定响应，非经营事实'], proposed_actions=[])
+    report='【隔离验收模拟响应】A1：事实：虚构公司已建立空台账。资料缺口：项目负责人尚未录入。建议：先补齐项目目标和负责人。此文为固定测试样本，不代表真实模型推理质量。',
+    missing_inputs=['虚构项目的负责人尚未录入'], evidence=['隔离测试固定响应，非经营事实'], proposed_actions=[],
+    evidence_ids=[], acceptance_checks=[{'id': 'A1', 'status': 'met'}], policy_version='')
 MODEL_CALLS = []
 
 
@@ -126,6 +127,7 @@ def check(condition, label, checks):
 
 
 def run(output):
+    MODEL_CALLS.clear()
     output.parent.mkdir(parents=True, exist_ok=True)
     evidence = dict(passed=False, observed_at=datetime.now(timezone.utc).isoformat(),
         validation_scope='actual HTTP + subprocess worker + DPAPI + SQLite accounting + export + restore',
@@ -167,13 +169,31 @@ def run(output):
                 while time.monotonic() < deadline:
                     state = instance.request('/api/state')
                     final_item = next((x for x in state['operations']['items'] if x['id'] == operation['id']), None)
+                    task = next((x for x in state['tasks'] if x['id'] == operation['task_id']), None)
+                    evidence['worker_diagnostics'] = {
+                        'operation_status': final_item.get('status') if final_item else None,
+                        'task_status': task.get('status') if task else None,
+                        'task_error': task.get('error') if task else None,
+                        'engine_health': state['engine'].get('health'),
+                        'engine_error': state['engine'].get('last_error'),
+                        'blocked_until': state['engine'].get('blocked_until'),
+                    }
                     if final_item and final_item['status'] == 'awaiting_review':
                         break
                     if final_item and final_item['status'] == 'failed':
                         raise AssertionError('Isolated worker task failed: ' + str(final_item.get('error', ''))[:300])
+                    if state['engine'].get('blocked_until'):
+                        raise AssertionError('Isolated worker unexpectedly paused routing: ' + str(state['engine'].get('last_error', ''))[:500])
                     time.sleep(0.25)
                 check(final_item is not None and final_item['status'] == 'awaiting_review',
                       'real worker completed task and waited for explicit acceptance', checks)
+                quality = (task.get('result') or {}).get('_quality', {})
+                check(quality.get('acceptance_items') == [{'id': 'A1', 'text': '报告注明模拟响应、事实和缺口'}]
+                      and quality.get('semantic_verified') is False and quality.get('automatic_acceptance') is False,
+                      'real worker persists task-bound quality checks without automatic acceptance', checks)
+                check(not any(item['code'] == 'quality_field_missing' for item in quality.get('findings', [])),
+                      'mocked model honors current required delivery schema', checks)
+                evidence['quality_fixture'] = quality
                 evidence['delivery_seconds'] = round(time.monotonic() - start, 2)
                 instance.request('/api/operations/review', dict(id=operation['id'], action='accept',
                     expected_result_hash=final_item['result_hash'], note='仅验收模拟接口链路，不评价真实智能质量'))
@@ -247,7 +267,8 @@ def run(output):
     finally:
         mock.shutdown()
         mock.server_close()
-        output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2), 'utf-8')
+        evidence['mock_http_calls'] = list(MODEL_CALLS)
+        output.write_text(json.dumps(evidence, ensure_ascii=False, indent=2).replace(FIXTURE_KEY, '[fixture credential]'), 'utf-8')
     return evidence
 
 

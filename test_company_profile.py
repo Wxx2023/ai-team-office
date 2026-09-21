@@ -169,6 +169,19 @@ class CompanyProfileTests(unittest.TestCase):
             profile.configure(self.c, self.app, self.payload())
         self.assertFalse(self.source.exists())
 
+    def test_connector_business_records_are_not_mistaken_for_empty_instance(self):
+        profile.init(self.c, self.app)
+        for table in ('connector_messages', 'connector_calendar_imports', 'connector_calendar_events'):
+            with self.subTest(table=table):
+                self.c.execute('CREATE TABLE '+table+'(id TEXT)')
+                self.c.execute('INSERT INTO '+table+' VALUES(?)', ('synthetic',))
+                self.assertTrue(profile.has_business_records(self.c, self.app))
+                self.assertFalse(profile.public(self.c, self.app)['can_initialize'])
+                with self.assertRaises(ValueError):
+                    profile.configure(self.c, self.app, self.payload())
+                self.c.execute('DELETE FROM '+table)
+        self.assertFalse(self.source.exists())
+
     def test_indexed_library_or_existing_deliverable_is_business_data(self):
         db = sqlite3.connect(self.data / 'company-library.sqlite3')
         db.execute('CREATE TABLE library_files(id TEXT)')

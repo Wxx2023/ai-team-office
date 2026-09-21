@@ -6,8 +6,9 @@ let state=null,view='today',filter='all',query='',selectedTask=null,toastTimer;
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={today:'今日',operations:'执行中心',team:'AI团队',tasks:'任务与交付',hr:'AI人事',projects:'项目战情室',ask:'问公司',approvals:'待我审阅',library:'公司知识库',company:'企业设置'};
+const names={today:'今日',operations:'执行中心',team:'AI团队',tasks:'任务与交付',hr:'AI人事',projects:'项目战情室',ask:'问公司',approvals:'待我审阅',library:'公司知识库',company:'企业设置',business:'业务证据',quality:'运行质量'};
 let librarySearchResults=null;
+let linkedTaskOpened=false;
 let knowledgeSearchResults=null;
 const statuses={queued:'排队中',running:'正在处理',delegated:'岗位协作中',consulting:'请教同事中',learning:'学习研讨中',completed:'已交付',waiting_input:'等待资料',needs_review:'等待审阅',failed:'未完成',cancelled:'已停止'};
 const role=id=>state.roles.find(r=>r.id===id)||state.roles[0];
@@ -59,7 +60,11 @@ async function api(path,body){
 
 async function refresh(renderAll=true){
   try{
+    const session=await api('/api/access/session');
+    if(session.enabled&&!session.user){state={csrf:session.csrf};if(!$('#access-login-form'))$('#content').innerHTML=window.OfficeAccess.login();$('#runtime').textContent='需要登录';$('#nav').style.display='none';return;}
     const nextState=await api('/api/state');
+    $('#nav').style.display=nextState.session_user?.role==='admin'?'':'none';
+    if(nextState.session_user&&nextState.session_user.role!=='admin'){const changed=state?.session_user?.id!==nextState.session_user.id;state=nextState;window.OfficePilot.brand(state);if(renderAll||changed)$('#content').innerHTML=window.OfficeAccess.workspace(state);$('#runtime').textContent='已登录 · 受限工作空间';return;}
     const officeKey=officeSignature(nextState);
     const officeChanged=officeKey!==officeRenderKey||!officeOnline;
     officeOnline=true;state=nextState;state.online=true;
@@ -73,6 +78,10 @@ async function refresh(renderAll=true){
     $('#runtime').textContent=state.engine.blocked_until?('额度受限 · 暂停至 '+fmt(state.engine.blocked_until)):(state.engine.daily_limit_reached&&!state.engine.active_task?'今日调用已达上限 · 排队待续':(state.settings.enabled?(state.engine.active_task?'AI正在处理任务':'已值班 · 等待任务'):'AI已暂停'));
     $('#approval-count').textContent=state.approvals.filter(a=>a.status==='pending').length;
     if(renderAll&&(view!=='today'||officeChanged))render();
+    if(!linkedTaskOpened&&typeof URLSearchParams!=='undefined'){
+      const linked=new URLSearchParams(location.search||'').get('task');
+      if(linked&&state.tasks.some(t=>t.id===linked)){linkedTaskOpened=true;showTask(linked);}
+    }
     syncDetailDialog()
   }catch(e){officeOnline=false;if(state){state.online=false;if(office3d)office3d.update(state);}$('#runtime').textContent='连接中断';$('#notice').textContent='未能连接本机工作台，请确认系统已启动。'+e.message;if(view==='today'&&state&&renderAll)render()}
 }
@@ -123,7 +132,7 @@ const KINDLABEL={internal:'内部文档',external_message:'对外沟通',quote:'
 let officeSelected = 'chief', officeRenderKey = '';
 let officeOnline = true;
 let office3d = null, officeSceneControls = null;
-let officePreview=false,officeRosterKey='',officeMountGeneration=0;
+let officePreview=false,officeFoldOpen=false,officeRosterKey='',officeMountGeneration=0;
 
 const officeRoleColor = { chief: '#4fd6c8', sales: '#5aa9ff', agency: '#e0b45f', hr: '#a98cf0', project: '#5fd39a', finance: '#e0904f', media: '#f0799f', product: '#4fc9e0', research: '#8fa8c8' };
 
@@ -171,7 +180,8 @@ function mountSceneControls() {
 function mountOffice3D() {
   const host = document.getElementById('office-3d-host');
   const labels = document.getElementById('office-3d-labels');
-  if (!host) {
+  const fold=document.getElementById('office-fold');
+  if (!host || (fold&&!fold.open)) {
     officeMountGeneration++;
     if(officeSceneControls){officeSceneControls.dispose();officeSceneControls=null;}
     if (office3d) { office3d.dispose(); office3d = null; }
@@ -200,7 +210,7 @@ function mountOffice3D() {
       onReady() { if (loading) loading.remove();document.querySelectorAll('#office-3d-host .office-3d-loading').forEach(n=>n.remove()); },
       onTick(info) {
         const el = document.getElementById('office-live-tick');
-        if (el) el.textContent = (state.organization?.active?'例会场景 · ':officePreview?'会议室预览 · ':'场景运行 ') + info.seconds.toFixed(0) + 's' + (info.walking ? ' · 走动 ' + info.walking + ' 人' : '');
+        if (el) el.textContent = state.organization?.active?'例会进行中 · 状态来自真实任务':officePreview?'会议室预览 · 未触发例会':state.engine?.active_task?'员工正在处理任务':'等待任务 / 人工反馈';
       },
       onSelect(id) {
         chooseOfficeEmployee(id);
@@ -223,7 +233,7 @@ function today(){
   const done=state.tasks.filter(t=>t.status==='completed').length;
   return heading('董事长，'+dateLabel(),'把目标交给团队，查看交付，处理需要你决定的事。')
    +`<div class="stats">${[['待我审阅',pending,'具体方案等你决定'],['团队推进中',active,'根据实际队列统计'],['等待资料',waiting,'补充后可继续处理'],['已交付成果',state.deliverable_count||done,'保留来源与执行记录']].map(s=>`<div class="stat"><div class="stat-title">${s[0]}</div><div class="stat-value">${s[1]}</div><div class="stat-note">${s[2]}</div></div>`).join('')}</div>`
-   +officeSection()+operationSummary()+collaborationPanel(true)
+   +window.OfficeGovernance.focus(state)+operationSummary()+`<details class="panel office-fold" id="office-fold" ${officeFoldOpen?'open':''}><summary>查看 AI 办公室与员工工作状态</summary>${officeSection()}</details>`+collaborationPanel(true)
    +`<div class="layout"><div>`
    +`<div class="panel"><div class="panel-head"><h2>近期重点</h2><span class="mini-label">来自真实业务记录</span></div><div class="panel-body">${priorityCard()}</div></div>`
    +`<div class="panel"><div class="panel-head"><h2>团队正在推进</h2><button class="link-button" data-view="tasks">全部任务 →</button></div>${taskRows(state.tasks.filter(t=>!t.parent_id).slice(0,5))}</div>`
@@ -244,7 +254,7 @@ function openOperationDialog(mode,id,expectedHash){
  const o=state.operations||{},item=(o.items||[]).find(x=>x.id===id);
  const choices=selected=>state.roles.map(r=>`<option value="${esc(r.id)}" ${r.id===selected?'selected':''}>${esc(r.name)}</option>`).join('');
  if(mode==='from-approval'){
-  const a=(o.approved_internal||[]).find(x=>x.id===id);if(!a)throw new Error('方案状态已变化，请刷新');
+  const a=(o.approved_internal||[]).find(x=>x.id===id)||(state.approvals||[]).find(x=>x.id===id&&x.kind==='internal');if(!a)throw new Error('方案状态已变化，请刷新');
   const owner=a.owner||a.role||state.tasks.find(t=>t.id===a.task_id)?.role||'chief';
   $('#detail-title').textContent='把已同意方案交给员工';
   $('#detail-body').innerHTML=`<form id="operation-create-form" data-approval-id="${esc(id)}"><p class="muted">核对本次内部交付的范围与验收要求，随后排入现有队列。</p><label>任务标题<input type="text" name="title" required maxlength="160" value="${esc(a.title)}"></label><label>负责员工<select name="owner">${choices(owner)}</select></label><label>内部工作要求<textarea name="instruction" rows="5" maxlength="6500" required>${esc(a.detail||'依据已同意方案准备内部交付材料，并注明缺口。')}</textarea></label><label>交付物<textarea name="deliverable" rows="2" maxlength="1200" required>可审阅的内部工作文档，附来源、待确认事项与下一步。</textarea></label><label>验收标准<textarea name="acceptance" rows="3" maxlength="1200" required>内容覆盖本次方案范围；区分已证实事实、建议和缺口；可追溯到来源；未执行对外动作。</textarea></label><div class="form-row"><label>优先级<select name="priority"><option value="normal">普通</option><option value="high">高</option><option value="low">低</option></select></label><label>期限（北京时间，可留空）<input type="datetime-local" name="due_at"></label></div><button type="submit" class="button primary">交办内部任务</button></form>`;
@@ -265,7 +275,7 @@ function collaborationPanel(compact=false){
  return `<section class="panel collaboration-panel"><div class="panel-head"><h2>员工交流与学习</h2><span class="chip">${state.settings.peer_learning===false?'已暂停新请教与经验提炼':'已开启'} · ${pending}条经验待确认</span>${compact?'<button class="link-button" data-view="team">查看与管理 →</button>':''}</div><div class="panel-body"><p class="muted">围绕任务自动请教，最多两位同事、只交流一轮；回复后原岗位继续交付。经验经你确认后供本岗位后续参考。</p><div class="collab-columns"><div><h3>真实交流记录</h3>${exchanges.slice(0,limit).map(x=>{
  let reply={};try{reply=JSON.parse(x.result||'{}')}catch(e){}
  return `<details class="collab-item"><summary><b>${esc(role(x.from_role).name)} → ${esc(role(x.to_role).name)}</b> ${badge(x.status)}<div class="muted">${esc(x.question.slice(0,70))}</div></summary><p class="report">${esc(x.question)}</p><p class="report">${esc(reply.report||x.error||'正在等待该岗位回复。')}</p><button class="link-button" data-task="${esc(x.task_id)}">查看原任务 ↗</button> <button class="link-button" data-task="${esc(x.peer_task_id)}">查看回复与来源 ↗</button></details>`
- }).join('')||'<p class="muted">还没有员工请教记录。新任务需要其他岗位协助时，会在这里留下提问和回复。</p>'}</div><div><h3>经验库 · 来源与适用范围筛查</h3><button class="button compact" data-action="lesson-review">整理经验审阅清单</button><p class="muted">筛查只提示重复、来源、政策与价格风险；确认后才进入对应岗位的后续任务。</p>${ordered.slice(0,limit).map(x=>`<details class="collab-item"><summary><b>${esc(x.title)}</b><div class="muted">${esc(role(x.role).name)} · ${esc(x.requires_review?'来源已变化 · 需重新确认':({pending:'草稿待确认',approved:'已确认 · 后续可参考',retired:'已停用'}[x.status]||'待确认'))}</div></summary><p class="report">${esc(x.body)}</p><div class="note-box">${esc(reviews[x.id]?.review_category||'待筛查')}：${esc((reviews[x.id]?.flags||[]).join('；')||'有来源与适用条件，可优先人工审阅')}${reviews[x.id]?.duplicate_of?'<br>近似经验：'+esc(reviews[x.id].duplicate_of):''}</div><div class="inline-actions"><button class="link-button" data-task="${esc(x.task_id)}">来源任务 ↗</button>${(x.status==='pending'||x.requires_review)?`<button class="button compact" data-lesson="${esc(x.id)}" data-lesson-action="approve" ${x.source_valid===false?'disabled title="来源任务尚无有效成果"':''}>${x.requires_review?'重新确认并启用':'确认并启用'}</button>`:''}${x.status!=='retired'?`<button class="link-button" data-lesson="${esc(x.id)}" data-lesson-action="retire">${x.status==='pending'?'不采纳':'停用经验'}</button>`:''}</div></details>`).join('')||'<p class="muted">任务完成后自动提炼工作方法；未经确认的草稿不会作为后续任务依据。</p>'}</div></div></div></section>`;
+ }).join('')||'<p class="muted">还没有员工请教记录。新任务需要其他岗位协助时，会在这里留下提问和回复。</p>'}</div><div><h3>经验库 · 来源与适用范围筛查</h3>${window.OfficeGovernance.lessonGroups(state)}<button class="button compact" data-action="lesson-review">整理经验审阅清单</button><p class="muted">筛查只提示重复、来源、政策与价格风险；确认后才进入对应岗位的后续任务。</p>${ordered.slice(0,limit).map(x=>`<details class="collab-item"><summary><b>${esc(x.title)}</b><div class="muted">${esc(role(x.role).name)} · ${esc(x.requires_review?'来源已变化 · 需重新确认':({pending:'草稿待确认',approved:'已确认 · 后续可参考',retired:'已停用'}[x.status]||'待确认'))}</div></summary><p class="report">${esc(x.body)}</p>${window.OfficeGovernance.lessonDetail(x,reviews[x.id])}<div class="note-box">${esc(reviews[x.id]?.review_category||'待筛查')}：${esc((reviews[x.id]?.flags||[]).join('；')||'有来源与适用条件，可优先人工审阅')}${reviews[x.id]?.duplicate_of?'<br>近似经验：'+esc(reviews[x.id].duplicate_of):''}</div><div class="inline-actions"><button class="link-button" data-task="${esc(x.task_id)}">来源任务 ↗</button>${(x.status==='pending'||x.requires_review)?`<button class="button compact" data-lesson="${esc(x.id)}" data-lesson-hash="${esc(x.content_hash||'')}" data-lesson-action="approve" ${x.source_valid===false?'disabled title="来源任务尚无有效成果"':''}>${x.requires_review?'重新确认并启用':'确认并启用'}</button>`:''}${x.status!=='retired'?`<button class="link-button" data-lesson="${esc(x.id)}" data-lesson-hash="${esc(x.content_hash||'')}" data-lesson-action="retire">${x.status==='pending'?'不采纳':'停用经验'}</button>`:''}</div></details>`).join('')||'<p class="muted">任务完成后自动提炼工作方法；未经确认的草稿不会作为后续任务依据。</p>'}</div></div></div></section>`;
 }
 function knowledgePanel(){
  const k=state.knowledge||{},cfg=state.settings,latest=(k.runs||[])[0];
@@ -289,11 +299,11 @@ function library(){
  const info=state.library||{},inn=state.innovation||{},cfg=state.settings;
  const phases={reading:'各岗位独立学习',review:'销售与产品交叉评议',summary:'幕僚长汇总',done:'本轮已返回',cancelled:'已停止'};
  return heading('公司知识库与改进提案','公司原始资料、联网研究与员工学习笔记；从可追溯的来源出发，形成可验证的改进建议。',false)
- +knowledgePanel()
+ +window.OfficeGovernance.search(state,renderLibraryResults())+knowledgePanel()+window.OfficeGovernance.topics(state)
  +`<div class="stats">${[['资料已建档',info.count||0],['含可检索文字',info.text_count||0],['仅登记 / 待读',info.metadata_count||0],['员工提案',(inn.ideas||[]).length]].map(([label,n])=>`<div class="stat"><div class="stat-title">${label}</div><div class="stat-value">${n}</div></div>`).join('')}</div>`
  +`<div class="panel"><div class="panel-head"><h2>自主学习安排</h2><button class="button compact primary" data-action="study-full">组织全员研讨</button></div><div class="panel-body"><div class="settings-row"><label><input id="library_enabled" type="checkbox" ${cfg.library_enabled?'checked':''}>任务可检索公司资料</label><label><input id="innovation_enabled" type="checkbox" ${cfg.innovation_enabled?'checked':''}>每日轮岗学习与互评</label><label>开始时间 <input id="innovation_time" type="time" value="${esc(cfg.innovation_time||'10:00')}"></label></div><p class="muted">全员研讨覆盖八个部门，幕僚长汇总；日常每次轮到两个岗位学习，再由产品与销售互评。使用现有调用额度，积压时等待，不重复启动。每5分钟检查资料变化。</p><div class="source-line">${esc(info.root||'尚未启用资料目录')}<br>最近检查 ${fmt(info.checked_at)} · 版本 ${esc(info.revision||'待建档')}</div>${info.last_error?`<p class="danger-text">资料库检查失败：${esc(info.last_error)}</p>`:''}${(inn.cycles||[]).slice(0,3).map(x=>`<div class="collab-item"><span class="chip">${phases[x.phase]||esc(x.phase)}</span> <button class="link-button" data-task="${x.root_task}">${esc(x.title)} ↗</button> ${badge(x.status)}</div>`).join('')}</div></div>`
  +`<div class="panel"><div class="panel-head"><h2>员工提出的改进建议</h2><span class="mini-label">提案与假设 · 未经验证</span></div><div class="panel-body">${(inn.ideas||[]).map(x=>`<details class="collab-item"><summary><b>${esc(x.title)}</b><div class="muted">${esc(role(x.role).name)} · ${esc({suggested:'待评议与选择',investigating:'内部验证中',parked:'已暂缓'}[x.status]||x.status)}</div></summary><h4>想法</h4><p class="report">${esc(x.proposal)}</p><h4>理由与假设</h4><p class="report">${esc(x.reason)}</p><h4>怎么验证</h4><p class="report">${esc(x.validation)}</p><h4>来源</h4><p class="report">${esc(x.sources)}</p><div class="inline-actions"><button class="link-button" data-task="${x.task_id}">查看论证与岗位交流 ↗</button>${x.status==='suggested'?`<button class="button compact" data-idea="${x.id}" data-idea-action="investigate">让团队继续内部验证</button><button class="link-button" data-idea="${x.id}" data-idea-action="park">暂缓</button>`:''}</div></details>`).join('')||'<p class="muted">学习交付后，员工的具体提案会出现在这里。</p>'}</div></div>`
- +`<div class="panel"><div class="panel-head"><h2>查阅资料依据</h2></div><div class="panel-body"><form id="library-search-form" class="settings-row"><input name="query" required maxlength="200" placeholder="搜索产品、研发、代理政策等关键词"><button class="button compact" type="submit">查找原文片段</button></form><p class="muted">检索文字不等于核验全部图片、视频或性能。翻译版本、审核稿、模板和OCR均带读取说明；新确认口径优先。</p><div id="library-results">${renderLibraryResults()}</div><details class="collab-item"><summary>查看 ${info.count||0} 份文件的读取范围</summary>${(info.files||[]).map(f=>`<div class="collab-item"><b>${esc(f.rel)}</b><div class="muted">${esc({text:'已提取文字',ocr:'已提取文字及OCR',visual:'已登记视觉摘要',metadata:'仅登记文件',error:'读取失败'}[f.status]||f.status)} · ${f.chunks}段</div><p class="muted">${esc(f.warning)}</p></div>`).join('')}</details></div></div>`;
+ +`<div class="panel"><div class="panel-head"><h2>查阅资料依据</h2></div><div class="panel-body"><p class="muted">检索文字不等于核验全部图片、视频或性能。翻译版本、审核稿、模板和OCR均带读取说明；新确认口径优先。</p><details class="collab-item"><summary>查看 ${info.count||0} 份文件的读取范围</summary>${(info.files||[]).map(f=>`<div class="collab-item"><b>${esc(f.rel)}</b><div class="muted">${esc({text:'已提取文字',ocr:'已提取文字及OCR',visual:'已登记视觉摘要',metadata:'仅登记文件',error:'读取失败'}[f.status]||f.status)} · ${f.chunks}段</div><p class="muted">${esc(f.warning)}</p></div>`).join('')}</details></div></div>`;
 }
 function renderLibraryResults(){return librarySearchResults===null?'':librarySearchResults.map(r=>`<details class="collab-item"><summary>${esc(r.rel)} · ${esc(r.locator)}</summary><p class="report">${esc(r.body)}</p><p class="muted">${esc(r.warning)}</p></details>`).join('')||'<p class="muted">未找到匹配片段。</p>'}
 function maintenance(){
@@ -312,7 +322,7 @@ function maintenance(){
 function team(){
   const m=state.model||{},sch=state.schedule||{},cfg=state.settings||{};
   const rt=state.model_router||{},lr=rt.local||{},org=state.organization||{};
-  const CN={deepseek:'DeepSeek',codex:'Codex',local:'本地免费模型'};
+  const CN={deepseek:'DeepSeek',codex:'Codex',local:'本地备用模型'};
   const RN={};state.roles.forEach(r=>RN[r.id]=r.name);
   const healths=rt.health||[],attempts=rt.attempts||[];
   return heading('一支有分工的AI团队','你提出目标，幕僚长拆解；各岗位交付后，再由幕僚长汇总。')
@@ -326,27 +336,28 @@ function team(){
    +`${m.key_configured?'<button class="link-button" data-action="clear-key">清除</button>':''}`
    +`<span class="chip">${m.key_configured?'密钥已配置':'密钥未配置'}</span>`
    +`<a class="link-button" href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">申请／查看密钥 ↗</a></div>`
-   +`<div class="muted">密钥只存在本机数据库，不会下发到页面（页面只能看到“已配置/未配置”）。选择 DeepSeek 时，本机服务会把资料快照发送到 DeepSeek 服务器；选择 Codex 时由本机 Codex 账号处理。Codex：${m.codex_installed?'已检测到可用':'未检测到'}。</div>`
+   +`<div class="muted">密钥由本机 Windows 用户加密保存在独立凭据文件中，不会下发到页面（页面只能看到“已配置/未配置”）。选择 DeepSeek 时，本机服务会把资料快照发送到 DeepSeek 服务器；选择 Codex 时由本机 Codex 账号处理。Codex：${m.codex_installed?'已检测到可用':'未检测到'}。</div>`
    +`</div></div>`
    +`<div class="panel"><div class="panel-head"><h2>额度不足时自动切换</h2><span class="mini-label">${(rt.chain||[]).map(x=>CN[x]||x).join(' → ')}</span></div><div class="panel-body">`
-   +`<div class="settings-row"><label><input type="checkbox" id="auto_fallback" ${cfg.auto_fallback!==false?'checked':''}>云端后端之间自动切换</label><label><input type="checkbox" id="local_fallback" ${cfg.local_fallback!==false?'checked':''}>额度都不够时用本机免费模型兜底</label></div>`
-   +`<div class="source-line">本地免费模型：<b>${lr.available?'已就绪':'未就绪'}</b> · ${esc(lr.model||'')}${lr.available?'':' · '+esc(lr.reason||'')}${lr.available?'':' <button class="button compact" data-action="start-local">启动本地模型</button>'}</div>`
+   +`<div class="settings-row"><label><input type="checkbox" id="auto_fallback" ${cfg.auto_fallback!==false?'checked':''}>云端后端之间自动切换</label><label><input type="checkbox" id="local_fallback" ${cfg.local_fallback!==false?'checked':''}>允许额度不足时尝试本机备用模型</label></div>`
+   +`<div class="source-line">本地备用模型：<b>${lr.available?'已就绪':'未就绪'}</b> · ${esc(lr.model||'')}${lr.available?'':' · '+esc(lr.reason||'')}${lr.available?'':' <button class="button compact" data-action="start-local">启动本地模型</button>'}</div>`
    +(healths.length?`<details class="collab-item"><summary>后端冷却记录（${healths.length}）</summary>${healths.map(h=>`<div class="collab-item"><span class="chip">${esc(CN[h.provider]||h.provider)}</span><span class="muted">${esc((h.reason||'').slice(0,180))}</span></div>`).join('')}</details>`:'')
    +(attempts.length?`<details class="collab-item"><summary>最近 ${attempts.length} 次后端调用</summary>${attempts.map(a=>`<div class="collab-item"><span class="chip">${esc(CN[a.provider]||a.provider)}</span> ${esc({running:'进行中',ok:'成功',failed:'失败'}[a.status]||a.status)}<span class="muted"> ${esc((a.detail||'').slice(0,160))}</span></div>`).join('')}</details>`:'')
    +(rt.verification?.ok?`<p class="note-box">最近切换演练：${fmt(rt.verification.checked_at)} · 模拟两个云端额度不足后，真实本地生成成功（${rt.verification.seconds} 秒）。演练没有调用云端；这不代表所有复杂任务都已验证。</p>`:'')
-   +`<p class="muted">切换顺序：${(rt.chain||[]).map(x=>CN[x]||x).join(' → ')}。主后端额度或密钥不可用时自动尝试下一个；备用调用同样计入每日上限，不会绕过限制。本机免费模型只在本机运行，不联网、不发送公司资料；资料过长时会明确标注已裁剪中段，不声称完整审核。</p>`
+   +`<p class="muted">切换顺序：${(rt.chain||[]).map(x=>CN[x]||x).join(' → ')}。主后端额度或密钥不可用时自动尝试下一个；每日上限控制任务启动次数；一次任务中的各后端尝试另行计量。本机备用模型只在本机运行，不联网、不发送公司资料；资料过长时会明确标注已裁剪中段，不声称完整审核。</p>`
    +`</div></div>`
    +`<div class="panel"><div class="panel-head"><h2>AI 组织 · 每日例会</h2><button class="button compact primary" data-action="meeting-now">立即召开例会</button></div><div class="panel-body">`
-   +`<div class="settings-row"><label><input type="checkbox" id="staffing_enabled" ${cfg.staffing_enabled!==false?'checked':''}>部门可提出增员申请（须经你批准）</label><label><input type="checkbox" id="meeting_enabled" ${cfg.meeting_enabled!==false?'checked':''}>每日自动例会</label><label>时间 <input type="time" id="meeting_time" value="${esc(cfg.meeting_time||'09:00')}"></label></div>`
-   +(org.active?`<div class="collab-item"><span class="chip">${esc({reports:'全员汇报',discussion:'交叉讨论',minutes:'纪要整理'}[org.active.phase]||org.active.phase)}</span> <button class="link-button" data-task="${org.active.id}">${esc(org.active.title||'本轮例会')} ↗</button></div>`+(org.active.participants||[]).map(x=>`<div class="collab-item"><span class="muted">${esc((RN[x.role]||x.role))}</span> ${esc(x.title)} ${badge(x.status)}</div>`).join(''):'<p class="muted">当前没有进行中的例会。</p>')
+   +`<div class="settings-row"><label><input type="checkbox" id="staffing_enabled" ${cfg.staffing_enabled!==false?'checked':''}>部门可提出增员申请（须经你批准）</label><label><input type="checkbox" id="meeting_enabled" ${cfg.meeting_enabled!==false?'checked':''}>每日自动例会</label><label>时间 <input type="time" id="meeting_time" value="${esc(cfg.meeting_time||'09:00')}"></label><label>参会范围 <select id="meeting_scope"><option value="incremental" ${cfg.meeting_scope!=='all'?'selected':''}>只讨论新增与未结事项</option><option value="all" ${cfg.meeting_scope==='all'?'selected':''}>全部岗位汇报</option></select></label></div>`
+   +`<p class="muted">默认只邀请有相关议题的岗位；无新议题时保存简短记录，不调用模型。讨论与学习使用业务预留后剩余的启动额度。</p>`
+   +(org.active?`<div class="collab-item"><span class="chip">${esc({reports:'议题岗位汇报',discussion:'交叉讨论',minutes:'纪要整理'}[org.active.phase]||org.active.phase)}</span> <button class="link-button" data-task="${org.active.id}">${esc(org.active.title||'本轮例会')} ↗</button></div>`+(org.active.participants||[]).map(x=>`<div class="collab-item"><span class="muted">${esc((RN[x.role]||x.role))}</span> ${esc(x.title)} ${badge(x.status)}</div>`).join(''):'<p class="muted">当前没有进行中的例会。</p>')
    +((org.staff||[]).length?`<div class="source-line">已入职 AI 专员 ${org.staff.length} 名：${org.staff.map(x=>esc(x.name)+'（'+esc(RN[x.department]||x.department)+'）').join('、')}</div>`:'<p class="muted">尚未新增 AI 专员。部门在任务中提出增员需求后，会先出现在「待我审阅」等你批准，批准后系统自动为其排入首项内部任务。</p>')
    +((org.requests||[]).length?`<details class="collab-item"><summary>增员申请记录（${org.requests.length}）</summary>${org.requests.map(r=>`<div class="collab-item"><b>${esc(r.name)}</b> · ${esc(RN[r.department]||r.department)} <span class="chip">${esc({pending:'待你批准',approved_executed:'已批准并入职',rejected:'已退回'}[r.status]||r.status)}</span><div class="muted">${esc((r.reason||'').slice(0,180))}</div></div>`).join('')}</details>`:'')
    +((org.history||[]).length?`<details class="collab-item"><summary>例会历史（${org.history.length}）</summary>${org.history.map(x=>`<div class="collab-item"><button class="link-button" data-task="${x.id}">${esc(x.day)} · ${esc(x.phase)} · v${x.version||1}${x.minutes_stale?' · 补交后待更新':''}</button></div>`).join('')}</details>`:'')
    +`<p class="muted">每个部门最多新增 2 名 AI 专员，共用现有模型与每日调用上限，不新增付费账号。增员审批只创建内部岗位与任务，不触发任何对外动作。</p>`
    +`</div></div>`
-   +`<div class="panel"><div class="panel-body"><div class="settings-row"><label><input type="checkbox" id="enabled" ${state.settings.enabled?'checked':''}>自动处理任务队列</label><label><input type="checkbox" id="watch_sources" ${state.settings.watch_sources?'checked':''}>本地资料变更后检查</label><label><input type="checkbox" id="peer_learning" ${state.settings.peer_learning!==false?'checked':''}>员工自主请教与经验提炼</label><label>每日最多调用 <input type="number" id="daily_limit" min="1" max="60" value="${state.settings.daily_limit}"> 次</label><label>失败自动重试 <input type="number" id="auto_retry" min="0" max="3" value="${state.settings.auto_retry??1}"> 次</label><label>调用记录保留 <input type="number" id="keep_runs_days" min="0" max="365" value="${state.settings.keep_runs_days??30}"> 天</label></div>`
+   +`<div class="panel"><div class="panel-body"><div class="settings-row"><label><input type="checkbox" id="enabled" ${state.settings.enabled?'checked':''}>自动处理任务队列</label><label><input type="checkbox" id="watch_sources" ${state.settings.watch_sources?'checked':''}>本地资料变更后检查</label><label><input type="checkbox" id="peer_learning" ${state.settings.peer_learning!==false?'checked':''}>员工自主请教与经验提炼</label><label>每日最多启动 <input type="number" id="daily_limit" min="1" max="60" value="${state.settings.daily_limit}"> 次</label><label>失败自动重试 <input type="number" id="auto_retry" min="0" max="3" value="${state.settings.auto_retry??1}"> 次</label><label>调用记录保留 <input type="number" id="keep_runs_days" min="0" max="365" value="${state.settings.keep_runs_days??30}"> 天</label></div>`
    +`<div class="settings-row"><label><input type="checkbox" id="briefing_enabled" ${sch.enabled?'checked':''}>每日自动生成晨报</label><label>时间 <input type="time" id="briefing_time" value="${esc(sch.time||'08:30')}"></label><span class="chip">${sch.ran_today?'今日已排':(sch.catch_up?'待补排':'今日未到点')}</span><span class="muted">下次 ${fmt(sch.next_run_at)}</span></div>`
-   +`<div class="muted">${esc(state.engine.health)}。一次处理一个岗位，成果自动交接。电脑开机且系统运行时值班；暂停后不接新任务，当前任务会完成。调用按所选后端计费或计额度，重试同样计次。保留天数填 0 表示不自动清理。</div></div></div>`
+   +`<div class="muted">${esc(state.engine.health)}。一次处理一个岗位，成果自动交接。电脑开机且系统运行时值班；暂停后不接新任务，当前任务会完成。调用按所选后端计费或计额度。任务重启计入启动上限，每次后端尝试另行记录。保留天数填 0 表示不自动清理。</div></div></div>`
    +window.OfficeOperations.employeeCards(state)
    +collaborationPanel()+maintenance()
 }
@@ -376,7 +387,7 @@ function ask(){
    +(qs.length?`<div class="suggestions">${qs.map(q=>`<button data-question="${esc(q)}">${esc(q)}</button>`).join('')}</div>`:'')
    +`<div class="panel"><div class="panel-head"><h2>最近的幕僚长交付</h2></div>${taskRows(state.tasks.filter(t=>t.role==='chief'&&t.result).slice(0,6))}</div>`
 }
-function approvals(){
+function legacyApprovals(){
   const KIND={internal:'内部文档',external_message:'对外沟通',quote:'报价',hiring:'用人',contract:'合同',ai_staffing:'AI增员',outbound:'对外发送',payment:'付款'};
   const SAFE=['internal'];
   const isExternal=k=>!SAFE.includes(k);
@@ -398,11 +409,13 @@ function approvals(){
    +(pend.map(card).join('')||'<div class="panel empty">目前没有待审方案。AI提交具体内容后会出现在这里。</div>')
    +(done.length?`<details class="collab-item top-gap"><summary>已处理记录（${done.length} 条）</summary>${done.slice(0,80).map(card).join('')}</details>`:'');
 }
+function approvals(){return window.OfficeGovernance.decisions(state)+`<details class="panel"><summary class="panel-body">原始列表、批量操作与历史记录</summary><div class="panel-body">${legacyApprovals()}</div></details>`}
 function render(){
-  if(!state)return;
+  if(!state?.roles)return;
+  if(state.session_user&&state.session_user.role!=='admin'){$('#content').innerHTML=window.OfficeAccess.workspace(state);return;}
   $('#page-name').textContent=names[view];
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  $('#content').innerHTML=({today,operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state)}[view]||today)();
+  $('#content').innerHTML=({today,operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state),business:()=>window.OfficeGovernance.business(state),quality:()=>window.OfficeGovernance.controls(state)}[view]||today)();
   mountOffice3D();
   if(view==='today')officeRenderKey=officeSignature(state)
 }
@@ -439,6 +452,7 @@ function showTask(id,open=true){
   selectedTask=id;lastDetailStatus=t.status;$('#detail-title').textContent=t.title;
   const r=t.result;const children=state.tasks.filter(x=>x.parent_id===id);
   $('#detail-body').innerHTML=`<div class="detail-meta">${badge(t.status)}<span>${role(t.role).name}</span><span>${fmt(t.created_at)}</span><span>执行 ${t.attempts} 次</span></div><div class="detail-section"><h3>任务要求</h3><div class="report">${esc(t.instruction)}</div></div>${r?.summary?`<div class="result-summary">${esc(r.summary)}</div>`:''}${r?.report?`<div class="detail-section"><h3>工作成果</h3><div class="report">${esc(r.report)}</div><a class="button compact" href="/api/deliverable?id=${t.id}" target="_blank" rel="noopener">打开完整成果</a></div>`:''}${r?.missing_inputs?.length?`<div class="detail-section"><h3>需要补充</h3><ul>${r.missing_inputs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${r?.evidence?.length?`<div class="detail-section"><h3>依据</h3><ul>${r.evidence.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${children.length?`<div class="detail-section"><h3>岗位分工与交接</h3>${taskRows(children)}</div>`:''}${t.error?`<div class="note-box danger-text">${esc(t.error)}</div>`:''}${['waiting_input','needs_review','failed','cancelled'].includes(t.status)?`<form id="retry-form" data-id="${t.id}" class="top-gap"><label>补充信息后继续<textarea name="context" rows="3" maxlength="8000" placeholder="补充缺失资料，或说明如何修改"></textarea></label><button class="button primary" type="submit">继续处理</button></form>`:''}${['queued','running','delegated','consulting','learning'].includes(t.status)?`<button class="button top-gap" data-cancel="${t.id}">停止本次任务</button>`:''}${['waiting_input','needs_review','failed'].includes(t.status)?`<button class="button top-gap" data-cancel="${t.id}">归档这个任务</button>`:''}`;
+  $('#detail-body').innerHTML+=window.OfficeGovernance.quality(t,state);
   if(open&&!$('#detail-dialog').open)$('#detail-dialog').showModal()
 }
 function showCandidate(id){
@@ -510,7 +524,19 @@ function testModel(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-task],a[data-view]');if(!b)return;
   try{
+    if(b.dataset.accessMode){await api('/api/access/config',{action:'set_mode',enabled:b.dataset.accessMode==='true'});await refresh();return toast('本机账号模式已更新');}
+    if(b.dataset.accessRevoke){await api('/api/access/config',{action:'revoke_sessions',id:b.dataset.accessRevoke});await refresh();return toast('会话已撤销');}
+    if(b.dataset.action==='access-logout'){await api('/api/access/logout',{});await refresh();return;}
     if(false){}
+    if(b.dataset.triage){await api('/api/governance/triage',{id:b.dataset.triage,content_hash:b.dataset.triageHash,action:b.dataset.triageAction});await refresh();return toast('审阅顺序已更新，原方案保留');}
+    if(b.dataset.approveAssign){
+      selectedTask=null;
+      const a=state.approvals.find(x=>x.id===b.dataset.approveAssign);if(!a)return;
+      openOperationDialog('from-approval',a.id);
+      const f=document.querySelector('#operation-create-form');if(f){f.dataset.approveHash=b.dataset.approveHash;f.querySelector('button[type=submit]').textContent='确认此方案并交办内部任务';}
+      return;
+    }
+    if(b.dataset.recordEdit){selectedTask=null;const r=state.governance.records.find(x=>x.id===b.dataset.recordEdit);if(!r)return;$('#detail-title').textContent=r.title;$('#detail-body').innerHTML=window.OfficeGovernance.recordForm(r);$('#detail-dialog').showModal();return;}
 
     if(b.dataset.officeRole){chooseOfficeEmployee(b.dataset.officeRole);return;}
     if(b.dataset.view)return navigate(b.dataset.view);
@@ -539,10 +565,11 @@ document.addEventListener('click',async e=>{
       await refresh();
       return toast('已处理 '+r.processed+' 条'+(r.staff_created?('，新增 AI 专员 '+r.staff_created+' 名'):'')+(r.skipped?('，'+r.skipped+' 条跳过'):''));
     }
-    if(b.dataset.lesson){b.disabled=true;await api('/api/lesson',{id:b.dataset.lesson,action:b.dataset.lessonAction});await refresh();return toast(b.dataset.lessonAction==='approve'?'经验已确认，将供该岗位后续参考':'经验已停用')}
+    if(b.dataset.lesson){b.disabled=true;await api('/api/lesson',{id:b.dataset.lesson,action:b.dataset.lessonAction,expected_hash:b.dataset.lessonHash});await refresh();return toast(b.dataset.lessonAction==='approve'?'经验已确认，将供该岗位后续参考':'经验已停用')}
     if(b.dataset.idea){b.disabled=true;await api('/api/company-idea',{id:b.dataset.idea,action:b.dataset.ideaAction});await refresh();return toast('提案处理已记录')}
     if(b.dataset.cancel){const cid=b.dataset.cancel;await api('/api/task-action',{id:cid,action:'cancel'});await refresh(true);showTask(cid,false);return toast('已归档该任务，不再跟进')}
     switch(b.dataset.action){
+      case'connector-sync':b.disabled=true;await api('/api/connectors/sync',{});await refresh();return toast('同步已启动，请查看最后成功时间与覆盖范围');
       case'preview-meeting':officePreview=!officePreview;return render();
       case'lesson-review':b.disabled=true;await api('/api/lesson-review',{});await refresh();return toast('经验筛查清单已更新，原始经验状态未改变');
       case'knowledge-collect':b.disabled=true;await api('/api/knowledge-collect',{});await refresh();return toast('公开资料检索已开始，结果和读取范围会出现在知识库');
@@ -552,8 +579,8 @@ document.addEventListener('click',async e=>{
       case'save-key':return saveKey();
       case'clear-key':return saveKey(true);
       case'test-model':return testModel();
-      case'meeting-now':b.disabled=true;await api('/api/meeting',{});await refresh();return toast('例会已排入队列：全员汇报 → 交叉讨论 → 幕僚长纪要');
-      case'start-local':b.disabled=true;await api('/api/local-model',{});toast('正在启动本机免费模型，约需半分钟，稍后刷新查看');return;
+      case'meeting-now':b.disabled=true;await api('/api/meeting',{});await refresh();return toast('例会已登记；按议题安排汇报与讨论，无新议题时保存简短记录');
+      case'start-local':b.disabled=true;await api('/api/local-model',{});toast('正在启动本机备用模型，约需半分钟，稍后刷新查看');return;
       case'show-logs':return showLogs();
       case'hr-task':return openTask('hr','整理邮箱候选人与面试准备','整理当前已导入的投递者：按工作相关方向列出经历、资料缺口和面试核实问题。没有正式岗位要求，不排名或作录用/淘汰结论。');
       case'hr-job':return openTask('hr','梳理招聘岗位需求','请协助我整理招聘岗位要求。我的补充如下：\n岗位：\n工作地点：\n预算与人数：\n核心职责：');
@@ -569,7 +596,7 @@ document.addEventListener('input',e=>{
   if(box)box.innerHTML=taskRows(filteredTasks())
 });
 document.addEventListener('change',async e=>{
-  const ids=['knowledge_enabled','knowledge_time','knowledge_auto_study','library_enabled','innovation_enabled','innovation_time','peer_learning','enabled','watch_sources','daily_limit','auto_retry','keep_runs_days','briefing_enabled','briefing_time','provider','deepseek_model','deepseek_max_tokens','auto_fallback','local_fallback','staffing_enabled','meeting_enabled','meeting_time'];
+  const ids=['knowledge_enabled','knowledge_time','knowledge_auto_study','library_enabled','innovation_enabled','innovation_time','peer_learning','enabled','watch_sources','daily_limit','auto_retry','keep_runs_days','briefing_enabled','briefing_time','provider','deepseek_model','deepseek_max_tokens','auto_fallback','local_fallback','staffing_enabled','meeting_enabled','meeting_time','meeting_scope'];
   if(!ids.includes(e.target.id))return;
   const t=e.target;
   const v=t.type==='checkbox'?t.checked:(t.type==='number'?Number(t.value):t.value);
@@ -582,11 +609,29 @@ document.addEventListener('submit',async e=>{
   e.preventDefault();const f=e.target;const b=f.querySelector('button[type=submit]');if(b)b.disabled=true;
   try{
     const data=Object.fromEntries(new FormData(f));
+    if(f.id==='access-login-form'){await api('/api/access/login',data);f.elements.password.value='';await refresh();return;}
+    if(f.id==='access-user-form'){await api('/api/access/config',{action:'create_user',...data});f.elements.password.value='';await refresh();return toast('账号已创建');}
+    if(f.id==='access-task-form'){await api('/api/tasks',{...data,mode:'work'});await refresh();return toast('本人公开输入任务已排队');}
+    if(f.id==='governance-calendar-form'){const file=f.querySelector('input[type=file]').files[0];if(!file||file.size>40000)throw new Error('请选择40KB以内的ICS快照；较大日历请按时间范围导出');await api('/api/connectors/calendar',{text:await file.text(),filename:file.name,roles:['chief','project']});await refresh();return toast('日历快照已导入，请核对读取范围');}
+    if(f.id==='governance-record-form'){
+      const {title,kind,status,...payload}=data;const body={title,kind,status,payload};
+      if(f.dataset.recordId){body.id=f.dataset.recordId;body.expected_version=Number(f.dataset.version);}
+      await api('/api/governance/record',body);if($('#detail-dialog').open)$('#detail-dialog').close();await refresh();toast('新版本已保存，保留历史和证据状态');return;
+    }
+    if(f.id==='governance-policy-form'){
+      const prior=state.settings.model_policy||{},priorSources=state.settings.source_model_policies||{};
+      const model_policy={...prior,allowed_providers:['codex','deepseek','local'].filter(p=>data['provider_'+p]==='on'),require_full_context:data.require_full_context==='on'};
+      const source_model_policies={};for(const key of ['hr','finance','library','connectors','business_records'])source_model_policies[key]={...(priorSources[key]||{}),local_only:data['local_'+key]==='on'};
+      await api('/api/governance/policy',{model_policy,source_model_policies,business_reserved_calls:Number(data.business_reserved_calls)});await refresh();toast('后续调用的模型与资料策略已保存');return;
+    }
+    if(f.id==='governance-connector-form'){const payload={...data,enabled:data.enabled==='on',max_messages:Number(data.max_messages),lookback_days:Number(data.lookback_days),roles:data.roles.split(',').map(x=>x.trim()).filter(Boolean)};if(!payload.password)delete payload.password;await api('/api/connectors/config',payload);f.elements.password.value='';await refresh();toast('只读连接已保存，请执行同步核验');return;}
+    if(f.id==='governance-topics-form'){const topics=data.topics.split('\n').map(x=>x.trim()).filter(Boolean).map((line,i)=>{const [name,query,news,terms,roles]=line.split('|').map(x=>x.trim());return{id:'topic_'+(i+1),name,query,news,terms:(terms||'').split(',').map(x=>x.trim()),roles:(roles||'product,research').split(',').map(x=>x.trim())}});await api('/api/knowledge/topics',{topics,public_queries_confirmed:data.confirm==='on'});await refresh();toast('公开研究方向已保存');return;}
     if(f.id.startsWith('pilot-')){await window.OfficePilot.submit(f,data,api);await refresh();toast('已保存');return}
     if(f.id==='operation-create-form'){
       if(data.due_at)data.due_at+=':00+08:00';
       if(f.dataset.approvalId)data.approval_id=f.dataset.approvalId;
-      await api(f.dataset.approvalId?'/api/operations/from-approval':'/api/operations',data);
+      if(f.dataset.approveHash)data.content_hash=f.dataset.approveHash;
+      await api(f.dataset.approveHash?'/api/governance/assign':f.dataset.approvalId?'/api/operations/from-approval':'/api/operations',data);
       f.reset();$('#detail-dialog').close();await refresh();toast('已交办，员工按优先级处理，交付后进入待验收');
     }
     else if(f.id==='operation-rework-form'){await api('/api/operations/review',{id:f.dataset.id,action:'rework',note:data.note,expected_result_hash:f.dataset.expectedHash});$('#detail-dialog').close();await refresh();toast('修改要求已保存，任务重新排队')}
@@ -620,3 +665,5 @@ if(document.modelContext?.registerTool){
   }
   window.addEventListener('pagehide',()=>controller.abort(),{once:true})
 }
+
+document.addEventListener('toggle',e=>{if(e.target.id==='office-fold'){officeFoldOpen=e.target.open;mountOffice3D();}},true);

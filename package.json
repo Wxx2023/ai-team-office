@@ -1,6 +1,6 @@
 {
   "name": "ai-team-office-development",
-  "version": "0.2.0-pilot.1",
+  "version": "0.3.0-pilot.1",
   "private": true,
   "description": "Development-only browser QA tools for the AI team office",
   "engines": {

@@ -10,7 +10,7 @@ class ReliabilityFollowupTests(unittest.TestCase):
  def setUp(self):
   self.temp=tempfile.TemporaryDirectory();self.old=app.DATA,app.DB,app.ROLES,app.ROLEMAP
   app.DATA=Path(self.temp.name);app.DB=app.DATA/'office.sqlite3';app.init()
-  with app.connect() as c:app.set_setting(c,'meeting_enabled',False)
+  with app.connect() as c:app.set_setting(c,'meeting_enabled',False);app.set_setting(c,'meeting_scope','all')
  def tearDown(self):
   app.DATA,app.DB,app.ROLES,app.ROLEMAP=self.old;self.temp.cleanup()
  def result(self,report='内部核验报告'):

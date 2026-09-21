@@ -26,6 +26,7 @@ BUSINESS_TABLES = (
     'operation_items', 'operation_reviews', 'lessons', 'consultations',
     'peer_messages', 'study_cycles', 'company_ideas', 'knowledge_sources',
     'knowledge_runs', 'knowledge_notes', 'knowledge_reads',
+    'connector_messages', 'connector_calendar_imports', 'connector_calendar_events',
 )
 
 

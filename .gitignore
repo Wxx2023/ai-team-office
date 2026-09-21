@@ -81,3 +81,7 @@
 /artifacts/*
 !/artifacts/*.md
 !/商业化交付/本轮交付与验证结果.md
+
+!/model_eval_cases.json
+!/test_governance_ui.js
+!/商业化交付/产品审计修复验收.md

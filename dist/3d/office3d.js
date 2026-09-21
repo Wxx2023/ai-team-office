@@ -10,6 +10,7 @@ import { batchStaticFurniture } from './static-furniture.js';
 import { createCampus } from './campus.js';
 import { resolveSceneConfig } from './scene-config.js';
 import { poseHumanSeated, animateHumanSeated } from './human-rig.js';
+import { layoutOfficeLabels } from './label-layout.js';
 
 const HEIGHT = 3.5, ROOM = 13;
 const DESK_W = 1.7, DESK_D = 0.85, DESK_H = 0.75;
@@ -601,25 +602,28 @@ export function createOffice(opts) {
 
   function updateLabels() {
     const w = host.clientWidth, h = host.clientHeight;
-    const occupied=[];
-    const ordered=Object.values(units).sort((a,b)=>(b.role.id===selected?100:b.state?.mode==='working'?50:0)-(a.role.id===selected?100:a.state?.mode==='working'?50:0));
-    for (const u of ordered) {
+    const candidates=[];
+    for (const u of Object.values(units)) {
       const id=u.role.id;if (!u.label) continue;
       const px = u.group.position.x + u.person.position.x;
       const pz = u.group.position.z + u.person.position.z;
       _v.set(px, u.phase==='walking'?2.1:1.95, pz + 0.1);
       _v.project(camera);
       // Keep the meeting table readable; everyone remains selectable via the seat or roster.
-      const showLabel=!conferenceMode || id===selected || u.state?.mode==='working';
       const x=(_v.x*.5+.5)*w,y=(-_v.y*.5+.5)*h;
       u.label.style.display='block';
       const lw=u.label.offsetWidth,lh=u.label.offsetHeight;
-      const rect={l:x-lw/2-3,r:x+lw/2+3,t:y-lh-3,b:y+3};
-      const overlap=occupied.some(o=>rect.l<o.r&&rect.r>o.l&&rect.t<o.b&&rect.b>o.t);
-      const visible=_v.z<1 && _v.z>-1 && showLabel && x>0 && x<w && y>0 && y<h && (!overlap || id===selected);
-      u.label.style.display=visible?'block':'none';
-      if(visible)occupied.push(rect);
-      u.label.style.transform=`translate(-50%,-100%) translate(${x}px,${y}px)`;
+      candidates.push({id,x,y,z:_v.z,width:lw,height:lh,selected:id===selected,
+        speaking:meetingSpeaking(u),working:u.state?.mode==='working'});
+    }
+    const maxVisible=Math.max(2,Math.min(conferenceMode?6:12,Math.floor(w*h/(conferenceMode?52000:33000))));
+    const reservedRects=opts.labelObstacles?.()||[];
+    for(const placement of layoutOfficeLabels(candidates,{width:w,height:h},{maxVisible,reservedRects})) {
+      const label=units[placement.id].label;
+      label.style.display=placement.visible?'block':'none';
+      label.dataset.layout=placement.visible?(placement.displaced?'shifted':'anchored'):placement.reason;
+      label.setAttribute('aria-hidden',String(!placement.visible));
+      if(placement.visible)label.style.transform=`translate(-50%,-100%) translate(${placement.x}px,${placement.y}px)`;
     }
   }
 

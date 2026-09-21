@@ -2,11 +2,13 @@
 import json, time, urllib.request, urllib.error, socket, os, subprocess, threading
 from pathlib import Path
 import usage_metering as metering
+import model_policy
 
 LOCAL_URL='http://127.0.0.1:11434'
 LOCAL_MODEL='qwen3.5:9b'
 class BudgetError(RuntimeError):pass
 class CancelledError(RuntimeError):pass
+PolicyError=model_policy.PolicyError
 
 def init(c):
  c.executescript('''CREATE TABLE IF NOT EXISTS provider_health(provider TEXT PRIMARY KEY,blocked_until REAL,reason TEXT,updated_at TEXT);
@@ -72,7 +74,7 @@ def local_run(rd,prompt,schema,cancelled=None):
  info=local_json('/api/show',{'model':LOCAL_MODEL})
  if info.get('remote_host') or info.get('remote_model'):raise RuntimeError('拒绝将云端模型当作本地免费模型')
  # Explicit truncation preserves the task/guards and reports narrower evidence coverage.
- limit=18000;short=prompt if len(prompt)<=limit else prompt[:12000]+'\n【本地后端资料裁剪：中段资料未覆盖，不得声称完整读取】\n'+prompt[-6000:]
+ limit=model_policy.LOCAL_INPUT_LIMIT;short=prompt if len(prompt)<=limit else prompt[:12000]+'\n【本地后端资料裁剪：中段资料未覆盖，不得声称完整读取】\n'+prompt[-6000:]
  # 实测：启用集显后约 16 token/秒（纯 CPU 约 11）。
  # num_predict 6000 需约 370 秒，故降到 4000（约 250 秒）并放宽超时到 900 秒 —— 本地只是最后兜底，慢可接受，失败不可接受。
  short+='\n本地备用输出要求：保持全部JSON字段；report控制在600个汉字内，其他字段简洁，少重复。缺证据列missing_inputs，不猜测。\nJSON schema：'+json.dumps(schema,ensure_ascii=False)
@@ -136,27 +138,48 @@ def blocked(app,provider):
  except Exception:pass
  return False,''
 
+def routing_metadata(rd):
+ """No business output keys are injected into strict provider schemas."""
+ try:return json.loads((Path(rd)/'model-routing.json').read_text('utf-8'))
+ except (OSError,ValueError):return None
+
+def run_with_metadata(engine,app,t,rd,prompt,schema,cfg):
+ result=run(engine,app,t,rd,prompt,schema,cfg)
+ return {'result':result,'routing':routing_metadata(rd)}
+
 def run(engine,app,t,rd,prompt,schema,cfg):
- order=chain(cfg)
+ routing=model_policy.plan(chain(cfg),t,cfg,len(prompt))
+ routing.update(actual_backend=None,actual_model=None,limitations=[],attempts=[],status='pending',semantic_verified=False)
+ def write_routing():
+  Path(rd).mkdir(parents=True,exist_ok=True)
+  (Path(rd)/'model-routing.json').write_text(json.dumps(routing,ensure_ascii=False,indent=2),encoding='utf-8')
+ write_routing();order=routing['candidates']
+ if not order:
+  routing['status']='policy_blocked';write_routing()
+  raise PolicyError('没有符合任务和资料权限的可用后端：'+' / '.join(x['provider']+'：'+x['reason'] for x in routing['skipped']))
  problems=[];attempted=0;estimate_blocked=False
  for provider in order:
   with app.LOCK,app.connect() as c:
    row=c.execute('SELECT status FROM tasks WHERE id=?',(t['id'],)).fetchone()
    if row and row['status']=='cancelled':raise CancelledError('任务已取消')
    health=c.execute('SELECT * FROM provider_health WHERE provider=?',(provider,)).fetchone()
-   if health and health['blocked_until']>time.time():problems.append(provider+'仍在冷却期：'+health['reason']);continue
-   if provider=='deepseek' and not cfg.get('deepseek_api_key'):problems.append('DeepSeek未配置密钥');continue
-   if provider=='codex' and not app.find_codex():problems.append('Codex未安装');continue
-   budget_problem=metering.budget_check(c,app,provider)
+   if health and health['blocked_until']>time.time():
+    reason=provider+'仍在冷却期：'+health['reason'];problems.append(reason);routing['skipped'].append({'provider':provider,'reason':reason});continue
+   if provider=='deepseek' and not cfg.get('deepseek_api_key'):
+    problems.append('DeepSeek未配置密钥');routing['skipped'].append({'provider':provider,'reason':'DeepSeek未配置密钥'});continue
+   if provider=='codex' and not app.find_codex():
+    problems.append('Codex未安装');routing['skipped'].append({'provider':provider,'reason':'Codex未安装'});continue
+   model=str(cfg.get('deepseek_model') or 'deepseek-flash') if provider=='deepseek' else LOCAL_MODEL if provider=='local' else cfg.get('codex_model')
+   budget_problem=metering.budget_check(c,app,provider,model=model,task_id=t['id'])
    if budget_problem:
-    problems.append(provider+'：'+budget_problem);estimate_blocked=True;continue
+    problems.append(provider+'：'+budget_problem);routing['skipped'].append({'provider':provider,'reason':budget_problem});estimate_blocked=True;continue
    if attempted:
     count=c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(app.now()[:10]+'%',)).fetchone()[0]
     if count>=cfg['daily_limit']:raise BudgetError('自动切换等待：今日应用调用上限已达，下一日继续；这不是账号余额不足。')
     app.event(c,t['id'],t['role'],'started','备用后端调用：'+provider+'（同样计入每日上限）')
    c.execute('INSERT INTO model_attempts(task_id,provider,status,detail,created_at) VALUES(?,?,?,?,?)',(t['id'],provider,'running','',app.now()));attempt_id=c.execute('SELECT last_insert_rowid()').fetchone()[0]
-   model=str(cfg.get('deepseek_model') or 'deepseek-flash') if provider=='deepseek' else LOCAL_MODEL if provider=='local' else None
    metering.begin(c,app,attempt_id,t['id'],provider,model)
+  routing['status']='running';routing['attempts'].append({'provider':provider,'attempt_id':attempt_id,'status':'running'});write_routing()
   attempted+=1;target=rd if attempted==1 else rd/provider
   before=metering.artifact_stamp(target,provider);started=time.monotonic();outcome='failed';detail=''
   try:
@@ -200,10 +223,15 @@ def run(engine,app,t,rd,prompt,schema,cfg):
   finally:
    usage=metering.read_usage(target,provider,before)
    with app.LOCK,app.connect() as c:metering.finish(c,app,attempt_id,outcome,round((time.monotonic()-started)*1000),usage,detail)
+   routing['attempts'][-1].update(status=outcome,detail=detail,model=usage.get('model') or model)
+   routing['status']=outcome;write_routing()
   with app.LOCK,app.connect() as c:
    c.execute("UPDATE model_attempts SET status='completed' WHERE id=?",(attempt_id,))
    c.execute('DELETE FROM provider_health WHERE provider=?',(provider,))
    app.event(c,t['id'],t['role'],'model_used','本次实际使用：'+provider+(' · '+LOCAL_MODEL if provider=='local' else ''))
+  routing.update(actual_backend=provider,actual_model=usage.get('model') or model,limitations=model_policy.assess(provider,routing['policy'],len(prompt))['limitations'],status='completed')
+  write_routing()
   engine.health='实际调用已验证（'+provider+'）';engine.last_error=None;return result
- if estimate_blocked:raise BudgetError('已知费用估算阈值已触发，当前没有可完成任务的本地后端；'+ ' / '.join(problems)[:1100])
+ routing['status']='budget_blocked' if estimate_blocked else 'unavailable';routing['problems']=problems;write_routing()
+ if estimate_blocked:raise BudgetError('费用策略阻止云端尝试，当前没有符合授权且可完成任务的后端；'+ ' / '.join(problems)[:1100])
  raise app.QuotaError('已配置后端均暂不可用，稍后自动重试；'+ ' / '.join(problems)[:1100])

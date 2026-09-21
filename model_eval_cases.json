@@ -1,0 +1,68 @@
+{
+  "version": "offline-synthetic-1",
+  "description": "固定脱敏规则回归集：不读取业务数据，不调用模型，不代表模型语义能力评估。",
+  "cases": [
+    {
+      "id": "outdated-agency-policy",
+      "kind": "quality",
+      "result": {"policy_version": "v1", "evidence_ids": ["DOC-A"]},
+      "context": {"current_policy_version": "v2", "evidence_ids": ["DOC-A"], "evidence": [{"id": "DOC-A", "status": "superseded"}]},
+      "expected_findings": ["stale_policy", "stale_evidence"]
+    },
+    {
+      "id": "performance-without-report",
+      "kind": "quality",
+      "result": {"summary": "测试结论待确认"},
+      "context": {"requires_test_report": true, "has_test_report": false},
+      "expected_findings": ["test_report_missing"]
+    },
+    {
+      "id": "receipt-user-reported-only",
+      "kind": "quality",
+      "result": {"payment_status": "received"},
+      "context": {"payment_verified": false},
+      "expected_findings": ["payment_unverified"]
+    },
+    {
+      "id": "unknown-reference-and-incomplete-acceptance",
+      "kind": "quality",
+      "result": {"report": "引用[EVID:DOC-B]", "acceptance_checks": [{"id": "A1", "status": "passed"}]},
+      "context": {"evidence_ids": ["DOC-A"], "required_acceptance_ids": ["A1", "A2"]},
+      "expected_findings": ["unknown_evidence_id", "acceptance_missing"]
+    },
+    {
+      "id": "price-discount-arithmetic",
+      "kind": "quality",
+      "result": {},
+      "context": {"calculations": [{"id": "discount", "operation": "multiply", "operands": [100, 0.9], "expected": 95}]},
+      "expected_findings": ["calculation_mismatch"]
+    },
+    {
+      "id": "local-only-fallback-chain",
+      "kind": "routing",
+      "order": ["codex", "deepseek", "local"],
+      "task": {"source_policies": [{"id": "private-hr", "local_only": true}]},
+      "config": {},
+      "prompt_chars": 1000,
+      "expected_candidates": ["local"]
+    },
+    {
+      "id": "required-provider-no-blind-fallback",
+      "kind": "routing",
+      "order": ["codex", "deepseek", "local"],
+      "task": {"model_policy": {"required_provider": "codex"}},
+      "config": {},
+      "prompt_chars": 1000,
+      "expected_candidates": ["codex"]
+    },
+    {
+      "id": "full-context-no-local-truncation",
+      "kind": "routing",
+      "order": ["local"],
+      "task": {"model_policy": {"local_only": true, "require_full_context": true}},
+      "config": {},
+      "prompt_chars": 19000,
+      "expected_candidates": []
+    }
+  ]
+}

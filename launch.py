@@ -1,15 +1,38 @@
 """Open the local office, starting its own hidden process when needed."""
-import ctypes, json, os, socket, subprocess, sys, time, urllib.request, webbrowser
+import ctypes, hashlib, hmac, json, os, socket, subprocess, sys, time, urllib.request, urllib.error, webbrowser
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 PORT=int(os.environ.get('AI_OFFICE_PORT','8765'))
 DATA=Path(os.environ.get('AI_OFFICE_DATA',str(ROOT/'data'))).resolve()
 URL=f'http://127.0.0.1:{PORT}'
+
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+ def redirect_request(self,*args,**kwargs):return None
+
+def _local_json(path):
+ opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),_NoRedirect())
+ with opener.open(URL+path,timeout=2) as response:
+  raw=response.read(65537)
+  if len(raw)>65536:raise ValueError('启动检查响应过大')
+  result=json.loads(raw)
+  if not isinstance(result,dict):raise ValueError('启动检查响应无效')
+  return result
+
 def ready():
  try:
-  with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(URL+'/api/health',timeout=2) as r:
-   result=json.load(r)
-   return result.get('service')=='ai-office' and result.get('instance_id')==str(DATA)
+  result=_local_json('/api/health')
+  return result.get('service')=='ai-office' and result.get('instance_id')==str(DATA)
+ except urllib.error.HTTPError as exc:
+  if exc.code!=401:return False
+  # Account mode intentionally protects health details. The public session
+  # endpoint carries only an opaque path fingerprint, never a login grant.
+  # A 401 alone cannot identify the correct company when a port is occupied.
+  try:
+   session=_local_json('/api/access/session')
+   expected=hashlib.sha256(str(DATA.resolve()).encode('utf-8')).hexdigest()
+   actual=session.get('instance_fingerprint')
+   return session.get('enabled') is True and isinstance(actual,str) and hmac.compare_digest(actual,expected)
+  except Exception:return False
  except Exception:return False
 def port_busy():
  try:

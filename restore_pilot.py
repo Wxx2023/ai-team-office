@@ -19,6 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from company_profile import AUTOMATION_KEYS
+from portability import APP_VERSION, check_compatibility, verify_files, strip_instance_credentials
 
 MAX_ENTRIES = 10000
 MAX_TOTAL = 512 * 1024 * 1024
@@ -26,7 +27,7 @@ MAX_DATABASE = 256 * 1024 * 1024
 MAX_TEXT = 32 * 1024 * 1024
 MAX_MARKDOWN = 4 * 1024 * 1024
 MAX_RATIO = 500
-ROOT_FILES = {'office.sqlite3', 'company-library.sqlite3', '任务清单.csv', '导出说明.txt', 'backup-manifest.json'}
+ROOT_FILES = {'office.sqlite3', 'company-library.sqlite3', '任务清单.csv', '导出说明.txt', 'backup-manifest.json', 'source-backup-checklist.json'}
 EXPECTED = {
     'office.sqlite3': {'settings': {'key', 'value'}, 'tasks': {'id', 'role', 'status', 'instruction'},
                        'events': {'id', 'task_id', 'kind'}, 'approvals': {'id', 'task_id', 'status'},
@@ -59,7 +60,7 @@ def _limit(name):
         return MAX_DATABASE
     if name.startswith('deliverables/'):
         return MAX_MARKDOWN
-    return 1024 * 1024 if name == 'backup-manifest.json' else MAX_TEXT
+    return 4 * 1024 * 1024 if name == 'backup-manifest.json' else MAX_TEXT
 
 
 def _entries(archive):
@@ -70,7 +71,8 @@ def _entries(archive):
     for item in entries:
         name = item.filename
         # Strict allowlist also rejects drive paths, ADS, backslashes and nesting.
-        allowed = name in ROOT_FILES or bool(re.fullmatch(r'deliverables/[^/\\:.\x00-\x1f][^/\\:\x00-\x1f]*\.md', name))
+        allowed = name in ROOT_FILES or bool(re.fullmatch(r'deliverables/[^/\\:.\x00-\x1f][^/\\:\x00-\x1f]*\.md', name)) \
+            or bool(re.fullmatch(r'portable/(?:[a-z][a-z0-9_]*\.(?:json|csv)|README\.txt)', name))
         leaf = name.split('/')[-1]
         if not allowed or '..' in name.split('/') or leaf.endswith((' ', '.')) or item.is_dir():
             raise RestoreError('备份包含不允许的路径或文件')
@@ -157,6 +159,7 @@ def _prepare_database(staging, target, code, source_root, library_root):
     try:
         db.execute('PRAGMA trusted_schema=OFF')
         db.execute('PRAGMA secure_delete=ON')
+        strip_instance_credentials(db)
         row = db.execute("SELECT value FROM settings WHERE key='company_profile'").fetchone()
         if row:
             try:
@@ -236,6 +239,7 @@ def restore(archive_path, target_data, *, source_root=None, library_root=None, c
             entries = _entries(archive)
             _extract(archive, entries, staging)
         manifest = staging / 'backup-manifest.json'
+        compatibility = dict(format_version=1, legacy_unverified=True)
         if manifest.exists():
             try:
                 content = json.loads(manifest.read_text('utf-8'))
@@ -243,6 +247,11 @@ def restore(archive_path, target_data, *, source_root=None, library_root=None, c
                 raise RestoreError('备份清单无效') from None
             if not isinstance(content, dict) or content.get('credentials_included') is not False:
                 raise RestoreError('备份清单未确认凭据排除，拒绝恢复')
+            try:
+                compatibility = check_compatibility(content, reader_version=APP_VERSION)
+                verify_files(content, {item.filename: (staging / item.filename).read_bytes() for item in entries})
+            except ValueError as exc:
+                raise RestoreError(str(exc)) from None
         for name in EXPECTED:
             if (staging / name).exists():
                 _check_db(staging / name)
@@ -261,6 +270,7 @@ def restore(archive_path, target_data, *, source_root=None, library_root=None, c
         moved = True
         return dict(ok=True, target_data=str(target), profile_id=profile['profile_id'],
                     company_name=profile.get('company_name', ''), restore_pending=True,
+                    backup_format=compatibility['format_version'], legacy_integrity_unverified=compatibility['legacy_unverified'],
                     automation_enabled=False, credentials_restored=False,
                     source_root=profile['source_root'], library_root=profile['library_root'],
                     next_step='单独启动此 DATA 后核对资料路径并确认恢复；重新配置密钥，最后按需开启运行。')

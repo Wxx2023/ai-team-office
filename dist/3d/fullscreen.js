@@ -18,6 +18,12 @@ async function pull() {
     if (!office) {
       office = createOffice({
         host, labels, state: s,
+        labelObstacles() {
+          const base=host.getBoundingClientRect();
+          return [...document.querySelectorAll('#scene-settings,#employee-info,body > header,body > .hint,body > .back')]
+            .filter(el=>!el.hidden&&el.offsetWidth&&el.offsetHeight)
+            .map(el=>{const r=el.getBoundingClientRect();return {l:r.left-base.left,r:r.right-base.left,t:r.top-base.top,b:r.bottom-base.top};});
+        },
         onSelect(id) {selected=id;settings?.select(id);renderEmployee();},
         onReady() { const l = document.getElementById('loading'); if (l) l.remove(); },
         onError(message) { const l=document.getElementById('loading');if(l)l.textContent=message; },
@@ -44,7 +50,15 @@ function renderEmployee(){
   const job=document.createElement('p');job.textContent=r.job || '';box.append(job);
   const task=latest.tasks.find(t=>t.role===r.id && t.status==='running') || latest.tasks.find(t=>t.role===r.id);
   const p=document.createElement('p');p.textContent=task?'相关任务：'+task.title:'暂无任务 · 等待交办';box.append(p);
-  const a=document.createElement('a');a.href='/#tasks';a.textContent='查看任务与交付 ↗';box.append(a);
+  if(task && ['waiting_input','needs_review','failed'].includes(task.status)) {
+    const missing=Array.isArray(task.result?.missing_inputs)?task.result.missing_inputs.filter(x=>typeof x==='string'&&x.trim()):[];
+    const reason=task.status==='failed'?(task.error||'任务失败，详情尚未记录'):
+      (missing.slice(0,3).join('；') || task.error || (task.status==='needs_review'?'已有成果等待人工审阅':'等待补充资料，具体缺项尚未记录'));
+    const waiting=document.createElement('p');waiting.textContent=(task.status==='failed'?'失败记录：':'待处理事项：')+String(reason).slice(0,240);box.append(waiting);
+  }
+  const a=document.createElement('a');
+  a.href=task?.id?'/?'+new URLSearchParams({task:task.id}).toString()+'#tasks':'/#tasks';
+  a.textContent=task?'查看此任务与交付 ↗':'查看任务列表 ↗';box.append(a);
 }
 function render() {
   if (!latest) return;

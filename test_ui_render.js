@@ -45,16 +45,20 @@ const ctx = { console, document, window: { addEventListener() {} }, location: { 
 ctx.globalThis = ctx;
 vm.createContext(ctx);
 vm.runInContext(fs.readFileSync(path.join(appDir, 'dist', 'operations.js'), 'utf8'), ctx, { filename: 'operations.js' });
+vm.runInContext(fs.readFileSync(path.join(appDir,'dist','governance.js'),'utf8'),ctx,{filename:'governance.js'});
+vm.runInContext(fs.readFileSync(path.join(appDir,'dist','access.js'),'utf8'),ctx,{filename:'access.js'});
+vm.runInContext(fs.readFileSync(path.join(appDir,'dist','pilot.js'),'utf8'),ctx,{filename:'pilot.js'});
 const src = fs.readFileSync(path.join(appDir, 'dist', 'app.js'), 'utf8');
 vm.runInContext(src, ctx, { filename: 'app.js' });
 vm.runInContext('state = ' + JSON.stringify(state) + ';', ctx);
 
-const views = ['today', 'team', 'tasks', 'hr', 'projects', 'ask', 'approvals','library','operations'];
+const views = ['today', 'team', 'tasks', 'hr', 'projects', 'ask', 'approvals','library','operations','business','quality','company'];
 const results = {};
 let failures = 0;
 for (const v of views) {
   try {
-    const html = vm.runInContext(v + '()', ctx);
+    const expression={business:'window.OfficeGovernance.business(state)',quality:'window.OfficeGovernance.controls(state)',company:'window.OfficePilot.render(state)'}[v]||v+'()';
+    const html = vm.runInContext(expression, ctx);
     if (typeof html !== 'string') throw new Error('未返回字符串');
     results[v] = { ok: true, bytes: html.length, html };
   } catch (e) { failures++; results[v] = { ok: false, error: e.message }; }
@@ -89,6 +93,10 @@ const deck = (() => {
 })();
 
 const checks = {
+  '决策收件箱按议题折叠展示': /decision-topic/.test(results.approvals.html) && /相关业务议题/.test(results.approvals.html),
+  '证据卡支持草稿和独立核验': /草稿 \/ 待验证/.test(results.business.html) && /核验依据/.test(results.business.html),
+  '资料权限和只读邮箱配置可见': /资料可以交给哪些模型/.test(results.quality.html) && /只读邮箱连接/.test(results.quality.html),
+  '会议支持增量议题': /id="meeting_scope"/.test(team),
   '资料库页面展示提案和来源检索': /员工提出的改进建议/.test(results.library.html) && /查阅资料依据/.test(results.library.html),
   '办公室含真实交流与经验入口': /员工交流与学习/.test(today) && /真实交流记录/.test(today),
   '团队页可控制自主交流': /id="peer_learning"/.test(team),

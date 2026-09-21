@@ -13,6 +13,60 @@ TOPICS = [
 ]
 HOSTS={'api.crossref.org','export.arxiv.org','news.google.com'}
 _gate=threading.Lock()
+TOPIC_CONFIG_KEY='knowledge_topics'
+
+def _public_phrase(value,label,limit=120,company_names=()):
+ if not isinstance(value,str) or not value.strip() or len(value.strip())>limit or any(ord(ch)<32 for ch in value):
+  raise ValueError(label+'须为简短公开行业词组，不能放入任务正文')
+ value=value.strip()
+ # Search topics are manually reviewed vocabulary, never company documents,
+ # task text, contact details, credentials or generated search instructions.
+ if re.search(r'https?://|www\.|@|[A-Za-z]:[\\/]|\\\\|\b(?:sk-|ghp_|github_pat_|Bearer\s)|\d{7,}|有限公司|有限责任|股份公司|客户编号|合同编号|银行账号|API.?KEY|保密|机密',value,re.I):
+  raise ValueError(label+'可能含公司资料、个人信息或凭据，请只填写公开行业词组')
+ if any(str(name).strip() and str(name).strip().lower() in value.lower() for name in company_names):
+  raise ValueError(label+'不能包含本企业名称或内部标识')
+ if not re.fullmatch(r'[\w\u4e00-\u9fff +.,()&\-]+',value,re.UNICODE):
+  raise ValueError(label+'仅支持公开行业关键词，不能包含网址、查询指令或文件路径')
+ return value
+
+def _normalize_topics(rows,company_names=()):
+ if not isinstance(rows,list) or not 1<=len(rows)<=12:raise ValueError('请配置1至12个公开研究主题')
+ out=[];seen=set()
+ for row in rows:
+  if not isinstance(row,dict):raise ValueError('每个研究主题必须是对象')
+  if set(row)-{'id','name','query','news','terms','roles'}:raise ValueError('研究主题含未支持字段，不允许附带公司资料')
+  ident=row.get('id','')
+  if not isinstance(ident,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,39}',ident) or ident in seen:raise ValueError('主题ID须唯一，使用小写英文、数字、下划线或短横线')
+  seen.add(ident)
+  terms=row.get('terms');roles=row.get('roles')
+  if not isinstance(terms,list) or not 1<=len(terms)<=12:raise ValueError('每个主题需要1至12个匹配词')
+  if not isinstance(roles,list) or not 1<=len(roles)<=16 or any(not isinstance(r,str) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}',r) for r in roles):raise ValueError('主题岗位须为岗位ID列表')
+  out.append(dict(id=ident,name=_public_phrase(row.get('name'),'主题名称',80,company_names),query=_public_phrase(row.get('query'),'论文检索词',120,company_names),news=_public_phrase(row.get('news'),'资讯检索词',120,company_names),terms=list(dict.fromkeys(_public_phrase(x,'匹配词',40,company_names).lower() for x in terms)),roles=list(dict.fromkeys(roles))))
+ return out
+
+def configured_topics(c):
+ row=c.execute('SELECT value FROM settings WHERE key=?',(TOPIC_CONFIG_KEY,)).fetchone()
+ if not row:return json.loads(json.dumps(TOPICS))
+ try:return _normalize_topics(json.loads(row[0]))
+ except (TypeError,ValueError):raise ValueError('公开研究主题配置无效，请修复后再联网检索') from None
+
+def configure_topics(c,payload,now,company_names=()):
+ """Local administrator-reviewed public vocabulary. Does not run a search."""
+ if not isinstance(payload,dict) or payload.get('public_queries_confirmed') is not True:
+  raise ValueError('请确认检索词仅为公开行业关键词，不含公司、客户、个人或未公开资料')
+ if set(payload)-{'topics','public_queries_confirmed','reset_defaults'}:raise ValueError('研究配置含未支持字段')
+ profile=c.execute("SELECT value FROM settings WHERE key='company_profile'").fetchone()
+ names=list(company_names)
+ if profile:
+  try:names.append(json.loads(profile[0]).get('company_name',''))
+  except (TypeError,ValueError):raise ValueError('企业配置无效，无法核验公开检索词') from None
+ if payload.get('reset_defaults') is True:
+  c.execute('DELETE FROM settings WHERE key=?',(TOPIC_CONFIG_KEY,));rows=configured_topics(c)
+ else:
+  rows=_normalize_topics(payload.get('topics'),names)
+  c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',(TOPIC_CONFIG_KEY,json.dumps(rows,ensure_ascii=False)))
+ c.execute('INSERT OR REPLACE INTO settings VALUES(?,?)',('knowledge_topics_review',json.dumps(dict(reviewed_at=now(),scope='管理员确认的公开行业词组；不从公司文件、任务或模型输出生成查询'),ensure_ascii=False)))
+ return rows
 
 def init(c):
  c.executescript('''CREATE TABLE IF NOT EXISTS knowledge_sources(
@@ -94,8 +148,8 @@ def endpoints(topics,day):
  news_queries={'fire':'灭火微胶囊 OR 电气防火','thermal':'防火涂层 OR 隔热材料','durable':'聚合物涂层 OR 防护材料','manufacturing':'新材料中试 OR 新材料产业化'}
  return [
  ('Crossref','https://api.crossref.org/works?'+urlencode({'query':' '.join(t['query'] for t in topics),'rows':6,'filter':'from-pub-date:'+str(int(day[:4])-3)+'-01-01,until-pub-date:'+day}),crossref),
- ('arXiv','https://export.arxiv.org/api/query?'+urlencode({'search_query':'('+' OR '.join(arxiv_queries[t['id']] for t in topics)+') AND submittedDate:['+str(int(day[:4])-3)+'01010000 TO '+day.replace('-','')+'2359]','start':0,'max_results':6,'sortBy':'submittedDate','sortOrder':'descending'}),arxiv),
- ('Google News RSS','https://news.google.com/rss/search?'+urlencode({'q':'('+' OR '.join(news_queries[t['id']] for t in topics)+') (site:gov.cn OR site:cas.cn OR site:edu.cn) when:90d','hl':'zh-CN','gl':'CN','ceid':'CN:zh-Hans'}),news),
+ ('arXiv','https://export.arxiv.org/api/query?'+urlencode({'search_query':'('+' OR '.join(arxiv_queries.get(t['id'],'all:"'+t['query']+'"') if t in TOPICS else 'all:"'+t['query']+'"' for t in topics)+') AND submittedDate:['+str(int(day[:4])-3)+'01010000 TO '+day.replace('-','')+'2359]','start':0,'max_results':6,'sortBy':'submittedDate','sortOrder':'descending'}),arxiv),
+ ('Google News RSS','https://news.google.com/rss/search?'+urlencode({'q':'('+' OR '.join(news_queries.get(t['id'],t['news']) if t in TOPICS else t['news'] for t in topics)+') (site:gov.cn OR site:cas.cn OR site:edu.cn) when:90d','hl':'zh-CN','gl':'CN','ceid':'CN:zh-Hans'}),news),
  ]
 
 def record_digest(record):
@@ -140,7 +194,8 @@ def reserve(c,app,manual=False):
   if any(r for r in c.execute("SELECT 1 FROM knowledge_runs WHERE started_at LIKE ? AND status IN ('completed','partial')",(app.now()[:10]+'%',))):return None
   at=datetime.fromisoformat(app.now())
   if (at.hour,at.minute)<app.parse_clock(cfg.get('knowledge_time'),(8,0)):return None
- offset=(datetime.fromisoformat(app.now()).date().toordinal()%2)*2;topics=TOPICS[offset:offset+2]
+ all_topics=configured_topics(c)
+ offset=(datetime.fromisoformat(app.now()).date().toordinal()%((len(all_topics)+1)//2))*2;topics=all_topics[offset:offset+2]
  ident=app.uid();c.execute('INSERT INTO knowledge_runs(id,started_at,status,topics,results) VALUES(?,?,?,?,?)',(ident,app.now(),'running',json.dumps([t['id'] for t in topics]),'[]'))
  app.event(c,None,'research','knowledge_search','开始检索公开行业资料：'+'、'.join(t['name'] for t in topics))
  return ident,topics
@@ -201,27 +256,29 @@ QUERY_TOPICS={
 }
 QUERY_STOP={'please','review','summary','report','document','source','company','internal','today','资料','总结','分析','报告','公司','任务','内部'}
 
-def relevance(record,role,query):
+def relevance(record,role,query,topic_config=None):
+ topic_config=TOPICS if topic_config is None else topic_config
  query=query.lower();text=(record['title']+' '+record['body']).lower()
  terms=[x for x in re.findall(r'[a-zA-Z]{3,}|[\u4e00-\u9fff]{2,6}',query)[:30] if x not in QUERY_STOP]
  topics=set(json.loads(record['topics']))
- requested={topic for topic,words in QUERY_TOPICS.items() if any(word in query for word in words)}
- interests={t['id'] for t in TOPICS if role in t['roles'] or role=='chief'}
+ requested={t['id'] for t in topic_config if any(word in query for word in tuple(t['terms'])+tuple(QUERY_TOPICS.get(t['id'],())))}
+ interests={t['id'] for t in topic_config if role in t['roles'] or role=='chief'}
  direct=sum(x in text for x in terms)+2*bool(requested.intersection(topics))
  return direct,direct*3+bool(interests.intersection(topics))+bool(record['body'])
 
 def search(c,role='chief',query='',limit=6):
+ topic_config=configured_topics(c)
  rows=[dict(r) for r in c.execute("SELECT * FROM knowledge_sources WHERE status='reference' ORDER BY fetched_at DESC,id LIMIT 1000")]
  terms=re.findall(r'[a-zA-Z]{3,}|[\u4e00-\u9fff]{2,6}',query.lower())[:30]
- if query and role=='':rows=[r for r in rows if any(x in (r['title']+' '+r['body']).lower() for x in terms) or any(query in t['name'] and t['id'] in json.loads(r['topics']) for t in TOPICS)]
- rows.sort(key=lambda r:relevance(r,role,query)[1],reverse=True)
+ if query and role=='':rows=[r for r in rows if any(x in (r['title']+' '+r['body']).lower() for x in terms) or any(query in t['name'] and t['id'] in json.loads(r['topics']) for t in topic_config)]
+ rows.sort(key=lambda r:relevance(r,role,query,topic_config)[1],reverse=True)
  return rows[:limit]
 
 def context(c,t,app):
  if not app.settings().get('knowledge_enabled'):return ''
  role=app.org.department(t['role'],app);query=t['title']+' '+t['instruction']
  candidates=search(c,role,query,18)
- matching=[r for r in candidates if relevance(r,role,query)[0]>0]
+ matching=[r for r in candidates if relevance(r,role,query,configured_topics(c))[0]>0]
  learning=t['kind'] in ('study','study_review') or c.execute('SELECT 1 FROM study_cycles WHERE root_task=?',(t['id'],)).fetchone() is not None
  fallback=not matching and learning
  candidates=matching if matching else candidates[:2] if fallback else []
@@ -248,4 +305,5 @@ def snapshot(c):
  notes=[dict(r) for r in c.execute('SELECT * FROM knowledge_notes ORDER BY created_at DESC LIMIT 12')]
  runs=[dict(r) for r in c.execute('SELECT * FROM knowledge_runs ORDER BY started_at DESC LIMIT 6')]
  for r in runs:r['results']=json.loads(r['results'] or '[]')
- return dict(count=c.execute('SELECT count(*) FROM knowledge_sources').fetchone()[0],abstract_count=c.execute("SELECT count(*) FROM knowledge_sources WHERE body<>''").fetchone()[0],provided_to_tasks=c.execute('SELECT count(DISTINCT task_id) FROM knowledge_reads').fetchone()[0],notes=notes,runs=runs,sources=rows,topics=TOPICS)
+ review=c.execute("SELECT value FROM settings WHERE key='knowledge_topics_review'").fetchone()
+ return dict(count=c.execute('SELECT count(*) FROM knowledge_sources').fetchone()[0],abstract_count=c.execute("SELECT count(*) FROM knowledge_sources WHERE body<>''").fetchone()[0],provided_to_tasks=c.execute('SELECT count(DISTINCT task_id) FROM knowledge_reads').fetchone()[0],notes=notes,runs=runs,sources=rows,topics=configured_topics(c),topics_customized=bool(c.execute('SELECT 1 FROM settings WHERE key=?',(TOPIC_CONFIG_KEY,)).fetchone()),topic_review=json.loads(review[0]) if review else None,query_policy='只向固定公开检索接口发送人工配置的行业词组；公司文件、任务、客户与模型输出不生成联网查询。')
