@@ -29,6 +29,12 @@ const out=path.join(__dirname,'_proof/human-20260921');fs.mkdirSync(out,{recursi
   }}checkHands(initial);
   await page.evaluate(()=>office.view('office'));await page.waitForTimeout(500);await page.screenshot({path:path.join(out,'office.png')});
   await page.evaluate(()=>office.view('detail'));await page.waitForTimeout(500);await page.screenshot({path:path.join(out,'workstation-close.png')});
+  await page.evaluate(()=>office.select('hr'));await page.waitForTimeout(500);
+  const focused=await diag(),head=focused.units.find(u=>u.id==='hr').bones.Head;
+  assert.equal(focused.selected,'hr');assert.equal(focused.detailView,true);
+  assert.ok(Math.hypot(...focused.camera.target.map((x,i)=>x-head[i]))<.2,'near view must frame selected employee');
+  await page.screenshot({path:path.join(out,'selected-employee.png')});
+  await page.evaluate(()=>{office.select('chief');office.view('office')});
   if(!process.env.QA_STILL_ONLY){
    await page.evaluate(()=>{fixture.scene_preview=true;office.update(fixture)});
    await page.waitForFunction(()=>office.diagnostics().units.some(u=>u.phase==='walking'),null,{timeout:30000});

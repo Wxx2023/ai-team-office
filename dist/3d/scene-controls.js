@@ -1,6 +1,6 @@
 import {SCENE_TEMPLATES,resolveSceneConfig,saveSceneConfig} from './scene-config.js';
 
-export function createSceneControls({host,state={},onChange=()=>{},onView}={}) {
+export function createSceneControls({host,state={},onChange=()=>{},onView,onEmployee,selected='chief'}={}) {
   if(!host) throw new Error('Scene controls require a host');
   const root=document.createElement('div');root.className='scene-controls';
   const details=document.createElement('details'), summary=document.createElement('summary');
@@ -29,6 +29,15 @@ export function createSceneControls({host,state={},onChange=()=>{},onView}={}) {
       const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=()=>onView(id);views.append(b);
     }root.append(views);
   }
+  const employee=document.createElement('select');employee.className='scene-controls__employee';employee.setAttribute('aria-label','查看员工');
+  let roster='';
+  function fillEmployees(s){
+    const roles=s.roles||[],key=JSON.stringify(roles.map(r=>[r.id,r.name]));if(key===roster)return;roster=key;
+    const previous=employee.value||selected;employee.replaceChildren();
+    for(const r of roles){const option=document.createElement('option');option.value=r.id;option.textContent=r.name;employee.append(option);}
+    if(roles.some(r=>r.id===previous))employee.value=previous;
+  }
+  if(onEmployee){fillEmployees(state);root.append(employee);employee.addEventListener('change',()=>onEmployee(employee.value));}
   let current=state,disposed=false,dirty=false;
   const companyScope=s=>String(s?.company?.profile_id||s?.company?.id||s?.company?.company_id||s?.company?.company_name||'unregistered');
   const fill=()=>{const c=resolveSceneConfig(current);for(const [k,input] of Object.entries(fields))if(input.type==='checkbox')input.checked=c[k];else input.value=c[k];};
@@ -42,9 +51,11 @@ export function createSceneControls({host,state={},onChange=()=>{},onView}={}) {
   host.append(root);fill();
   return {
     attach(nextHost){if(!disposed && nextHost && root.parentElement!==nextHost)nextHost.append(root);},
+    select(id){if(!disposed&&Array.from(employee.options).some(o=>o.value===id))employee.value=id;},
     update(next){
       if(disposed)return;
       const before=companyScope(current);current=next||{};
+      fillEmployees(current);
       if(before!==companyScope(current)){dirty=false;status.textContent='';fill();}
       else if(!dirty && !details.open)fill();
     },

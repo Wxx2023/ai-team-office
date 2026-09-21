@@ -189,6 +189,7 @@ export function createOffice(opts) {
   let sceneConfig = resolveSceneConfig(state);
   const units = {}, pickables = [];
   let disposed = false, built = false, nextWalkAt = 1;
+  let detailView = false;
 
   const canvas = document.createElement('canvas');
   canvas.className = 'office-3d-canvas';
@@ -213,7 +214,7 @@ export function createOffice(opts) {
   controls.target.set(0, 0, 3);
   controls.enableDamping = true;
   controls.dampingFactor = 0.06;
-  controls.minDistance = 4;
+  controls.minDistance = 1.8;
   controls.maxDistance = 42;
   controls.maxPolarAngle = Math.PI * 0.49;
   controls.update();
@@ -240,7 +241,7 @@ export function createOffice(opts) {
   }
   function applyRoom(){
     const next=isMeeting(), members=meetingMembers();
-    if(next!==conferenceMode){camera.position.set(...(next?[8,9,16]:[12,15,20]));controls.target.set(0,next?.8:0,next?7.3:3);}
+    if(next!==conferenceMode){detailView=false;camera.position.set(...(next?[8,9,16]:[12,15,20]));controls.target.set(0,next?.8:0,next?7.3:3);}
     conferenceMode=next;conference.visible=true;
     Object.values(units).forEach(u=>{
       const destination=next && members.has(u.role.id)?'meeting':'office';
@@ -278,17 +279,17 @@ export function createOffice(opts) {
       for(let n=1;n<=8;n++){const a=start+delta*n/8;points.push([Math.sin(a)*4.3,7.3+Math.cos(a)*3.5]);}
       points.push([dest.x,dest.z]);
     }else{points.push([side,dest.z-.35],[dest.x,dest.z-.35],[dest.x,dest.z]);}
-    const wasSeated=u.phase==='seated';
-    restoreRig(u);
-    u.motion={points,index:0,time:0,startY:here.y};
-    u.phase=wasSeated?'standing':'walking';
+    const wasWalking=u.phase==='walking';
+    const startPose=u.rest.map(r=>r.b.quaternion.clone());
+    if(!wasWalking){u.mixer.stopAllAction();u.rest.forEach((r,i)=>r.b.quaternion.copy(startPose[i]));}
+    u.motion={points,index:0,time:0,startY:here.y,startPose};
+    u.phase=wasWalking?'walking':'standing';
     if(sceneConfig.reducedMotion){setWorld(u,dest.x,u.home.y,dest.z);finishSeat(u);}
-    else if(!wasSeated && u.walkAction)u.walkAction.reset().play();
   }
   function finishSeat(u){
     u.person.userData.seatKind=u.destination;
-    restoreRig(u);poseSeatedBones(u.person);
-    u.rest.forEach(r=>r.seated=r.b.quaternion.clone());
+    restoreRig(u);
+    u.rest.forEach(r=>{r.seated=r[u.destination].clone();r.b.quaternion.copy(r.seated);});
     const seat=u.destination==='meeting'?u.meetingSeat:u.officeSeat;
     setWorld(u,seat.x,u.home.y,seat.z);u.person.rotation.y=seat.angle;
     u.phase='seated';u.motion=null;
@@ -297,9 +298,9 @@ export function createOffice(opts) {
     if(!u.motion)return false;
     const m=u.motion,p=u.person;m.time+=dt;
     if(u.phase==='standing' || u.phase==='sitting'){
-      const k=Math.min(m.time/.65,1), seated=u.phase==='standing'?1-k:k;
-      u.rest.forEach(r=>r.b.quaternion.copy(r.q).slerp(r.seated,seated));
-      p.position.y=u.home.y*seated;
+      const k=Math.min(m.time/.85,1),ease=k*k*(3-2*k),standing=u.phase==='standing';
+      u.rest.forEach((r,i)=>r.b.quaternion.copy(m.startPose[i]).slerp(standing?r.q:r[u.destination],ease));
+      p.position.y=m.startY+((standing?0:u.home.y)-m.startY)*ease;
       if(k===1){if(u.phase==='sitting')finishSeat(u);else{u.phase='walking';m.time=0;if(u.walkAction)u.walkAction.reset().play();}}
       return true;
     }
@@ -308,7 +309,11 @@ export function createOffice(opts) {
     const dx=target[0]-x,dz=target[1]-z,d=Math.hypot(dx,dz),step=WALK_SPEED*dt;
     if(d>0.001)p.rotation.y=Math.atan2(dx,dz);
     const k=d<=step?1:step/d;setWorld(u,x+dx*k,0,z+dz*k);
-    if(d<=step){m.index++;if(m.index>=m.points.length){restoreRig(u);u.phase='sitting';m.time=0;p.rotation.y=(u.destination==='meeting'?u.meetingSeat:u.officeSeat).angle;}}
+    if(d<=step){m.index++;if(m.index>=m.points.length){
+      m.startPose=u.rest.map(r=>r.b.quaternion.clone());m.startY=p.position.y;
+      u.mixer.stopAllAction();u.rest.forEach((r,i)=>r.b.quaternion.copy(m.startPose[i]));
+      u.phase='sitting';m.time=0;p.rotation.y=(u.destination==='meeting'?u.meetingSeat:u.officeSeat).angle;
+    }}
     return true;
   }
   const clock = new THREE.Clock();
@@ -428,8 +433,12 @@ export function createOffice(opts) {
       });
       const rest=[];person.traverse(b=>{if(b.isBone)rest.push({b,p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()});});
       poseSeatedBones(person);
-      rest.forEach(r=>r.seated=r.b.quaternion.clone());
+      rest.forEach(r=>{r.office=r.b.quaternion.clone();r.seated=r.office.clone();});
       const off = seatedOffsetY(person);
+      rest.forEach(r=>r.b.quaternion.copy(r.q));
+      person.userData.seatKind='meeting';poseSeatedBones(person);
+      rest.forEach(r=>{r.meeting=r.b.quaternion.clone();r.b.quaternion.copy(r.office);});
+      person.userData.seatKind='office';
       person.position.set(0, off, -0.72);
       g.add(person);
 
@@ -479,6 +488,14 @@ export function createOffice(opts) {
   }
 
   /* --- 交互 --- */
+  function focusEmployee(){
+    const u=units[selected];if(!u)return;
+    const head=bone(u.person,'Head').getWorldPosition(new THREE.Vector3());
+    const angle=u.person.rotation.y;
+    const offset=new THREE.Vector3(1.9,.75,1.3).applyAxisAngle(new THREE.Vector3(0,1,0),angle);
+    controls.target.copy(head).add(new THREE.Vector3(0,-.15,0));
+    camera.position.copy(controls.target).add(offset);controls.update();
+  }
   function onPointerDown(e) {
     const rect = renderer.domElement.getBoundingClientRect();
     pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
@@ -488,6 +505,7 @@ export function createOffice(opts) {
     if (hit && hit.object.userData.roleId) {
       selected = hit.object.userData.roleId;
       applyState();
+      if(detailView)focusEmployee();
       onSelect(selected);
     }
   }
@@ -631,7 +649,7 @@ export function createOffice(opts) {
       if(JSON.stringify(resolved)!==JSON.stringify(sceneConfig)){sceneConfig=resolved;campus.dispose();campus=createCampus(scene,sceneConfig);resize();}
       applyState();
     },
-    select(id) { selected = id; applyState(); },
+    select(id) { selected = id; applyState();if(detailView)focusEmployee(); },
     resize,
     configure() {
       sceneConfig = resolveSceneConfig(state);
@@ -644,12 +662,13 @@ export function createOffice(opts) {
       resize();
     },
     view(id) {
+      detailView=id==='detail';if(detailView){focusEmployee();return;}
       const views = { overview:[[12,15,20],[0,0,3]], office:[[7,9,-10],[0,.6,0]], detail:[[2.1,1.9,-2.8],[0,1,-.35]], meeting:[[8,9,16],[0,.8,7.3]], lab:[[13,8,7],[7,1,-.5]], reception:[[-13,8,15],[-7,1,7]] };
       const v=views[id] || views.overview; camera.position.set(...v[0]); controls.target.set(...v[1]);controls.update();
     },
     /* 让指定岗位立刻起身走一圈，供验收与演示 */
     walk(id) { const u = units[id]; if (u) routeToSeat(u,u.destination==='meeting'?'office':'meeting'); },
-    diagnostics() {scene.updateMatrixWorld(true);return {built,meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,character:u.person.userData.character,humanAvatar:Boolean(u.person.userData.humanAvatar),phase:u.phase,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftHand','RightHand','Head'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
+    diagnostics() {scene.updateMatrixWorld(true);return {built,selected,detailView,camera:{position:camera.position.toArray(),target:controls.target.toArray()},meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,character:u.person.userData.character,humanAvatar:Boolean(u.person.userData.humanAvatar),phase:u.phase,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftHand','RightHand','Head'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

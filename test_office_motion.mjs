@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import vm from 'node:vm';
 import assert from 'node:assert/strict';
+import {Quaternion,Vector3} from './dist/3d/vendor/three.module.js';
 const source=fs.readFileSync(new URL('./dist/3d/office3d.js',import.meta.url),'utf8');
 class V {constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}set(x,y,z){Object.assign(this,{x,y,z});return this;}copy(v){return this.set(v.x,v.y,v.z);}}
 const context={THREE:{Vector3:V},WALK_SPEED:1.45,sceneConfig:{reducedMotion:false},poseSeatedBones(){}};
@@ -21,3 +22,20 @@ for(let seat=0;seat<9;seat++){
  assert.equal(v.phase,'seated');
 }
 console.log('PASS: all 9 meeting seats exit around the table without crossing its footprint.');
+
+// A real quaternion joint catches pose snaps that position-only stubs cannot detect.
+context.sceneConfig.reducedMotion=false;
+const actor=employee(),standing=new Quaternion(),office=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),1.1),meeting=new Quaternion().setFromAxisAngle(new Vector3(0,0,1),.7);
+const joint={position:new V(),scale:new V(1,1,1),quaternion:office.clone()};
+actor.rest=[{b:joint,p:joint.position,s:joint.scale,q:standing,office,meeting,seated:office.clone()}];
+context.routeToSeat(actor,'meeting');assert.ok(joint.quaternion.angleTo(office)<1e-7,'starting a route must retain current seated pose');
+context.advanceMotion(actor,.22);const partial=joint.quaternion.clone(),height=actor.person.position.y;
+context.routeToSeat(actor,'office');context.advanceMotion(actor,0);
+assert.ok(joint.quaternion.angleTo(partial)<1e-7,'reversing during standing must retain current pose');assert.equal(actor.person.position.y,height);
+context.routeToSeat(actor,'meeting');
+for(let n=0;n<3000&&actor.phase!=='sitting';n++)context.advanceMotion(actor,1/60);
+assert.equal(actor.phase,'sitting');context.advanceMotion(actor,.849);const beforeLanding=joint.quaternion.clone();context.advanceMotion(actor,.002);
+assert.equal(actor.phase,'seated');assert.ok(joint.quaternion.angleTo(meeting)<1e-7,'land directly in the destination meeting pose');
+assert.ok(beforeLanding.angleTo(joint.quaternion)<.001,'final frame must not snap from office to meeting arms');
+context.routeToSeat(actor,'office');run(actor);assert.ok(joint.quaternion.angleTo(office)<1e-7);
+console.log('PASS: actual joint continuity on departure, mid-rise reversal, destination sitting and final landing.');

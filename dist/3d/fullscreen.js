@@ -18,11 +18,11 @@ async function pull() {
     if (!office) {
       office = createOffice({
         host, labels, state: s,
-        onSelect(id) {selected=id;renderEmployee();},
+        onSelect(id) {selected=id;settings?.select(id);renderEmployee();},
         onReady() { const l = document.getElementById('loading'); if (l) l.remove(); },
         onTick(info) { tick = info; render(); }
       });
-      settings=createSceneControls({host:document.getElementById('scene-settings'),state:s,onChange(){office.configure();},onView(id){office.view(id);}});
+      settings=createSceneControls({host:document.getElementById('scene-settings'),state:s,onChange(){office.configure();},onView(id){office.view(id);},onEmployee(id){selected=id;office.select(id);office.view('detail');renderEmployee();}});
       const toggle=document.createElement('button');toggle.type='button';toggle.textContent='预览开会';
       toggle.addEventListener('click',()=>{preview=!preview;latest={...latest,scene_preview:preview};office.update(latest);toggle.textContent=preview?'结束预览':'预览开会';render();});
       document.querySelector('#scene-settings .scene-controls__views').append(toggle);

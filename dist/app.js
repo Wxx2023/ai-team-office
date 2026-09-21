@@ -165,7 +165,7 @@ function mountSceneControls() {
   if(officeSceneControls){officeSceneControls.attach(holder);officeSceneControls.update(state);return;}
   import('/3d/scene-controls.js').then(m=>{
     if(!holder.isConnected || holder.childElementCount)return;
-    officeSceneControls=m.createSceneControls({host:holder,state,onChange(){office3d?.configure();},onView(id){office3d?.view(id);}});
+    officeSceneControls=m.createSceneControls({host:holder,state,selected:officeSelected,onChange(){office3d?.configure();},onView(id){office3d?.view(id);},onEmployee(id){chooseOfficeEmployee(id);office3d?.view('detail');}});
   }).catch(()=>{holder.textContent='场景设置暂时无法加载，请刷新重试。';});
 }
 function mountOffice3D() {
@@ -203,14 +203,17 @@ function mountOffice3D() {
         if (el) el.textContent = (state.organization?.active?'例会场景 · ':officePreview?'会议室预览 · ':'场景运行 ') + info.seconds.toFixed(0) + 's' + (info.walking ? ' · 走动 ' + info.walking + ' 人' : '');
       },
       onSelect(id) {
-        officeSelected = id;
-        const box = document.getElementById('office-inspector-host');
-        if (box) box.innerHTML = officeInspector();
+        chooseOfficeEmployee(id);
       }
     });
   }).catch(e => {
     if (loading) { loading.textContent = '三维场景加载失败：' + e.message + '（请确认服务已启动，刷新重试）'; loading.style.color = '#e2685f'; }
   });
+}
+
+function chooseOfficeEmployee(id){
+  officeSelected=id;office3d?.select(id);officeSceneControls?.select(id);
+  const box=document.getElementById('office-inspector-host');if(box)box.innerHTML=officeInspector();
 }
 
 function today(){
@@ -509,7 +512,7 @@ document.addEventListener('click',async e=>{
   try{
     if(false){}
 
-    if(b.dataset.officeRole){officeSelected=b.dataset.officeRole;return render()}
+    if(b.dataset.officeRole){chooseOfficeEmployee(b.dataset.officeRole);return;}
     if(b.dataset.view)return navigate(b.dataset.view);
     if(b.dataset.close){$('#'+b.dataset.close).close();selectedTask=null;return}
     if(b.dataset.opFromApproval)return openOperationDialog('from-approval',b.dataset.opFromApproval);
