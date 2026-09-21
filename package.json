@@ -11,9 +11,11 @@
     "test:unit": "node qa_environment.cjs unit",
     "test:roundtrip": "node qa_environment.cjs roundtrip",
     "test:pilot-ui": "node qa_pilot_ui.cjs",
-    "test:scene": "node --test test_scene_config.cjs && node test_office_motion.mjs",
+    "test:scene": "node --test test_scene_config.cjs && node test_office_motion.mjs && node test_desk_alignment.mjs",
     "test:scene-browser": "node qa_scene_upgrade.cjs",
-    "test:scene-controls": "node qa_scene_controls.cjs"
+    "test:scene-controls": "node qa_scene_controls.cjs",
+    "test:human-office": "node qa_human_office.cjs",
+    "build:human-assets": "node build_human_assets.cjs"
   },
   "devDependencies": {
     "playwright": "1.62.1"

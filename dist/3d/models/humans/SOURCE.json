@@ -1,0 +1,111 @@
+{
+  "repository": "https://github.com/microsoft/Microsoft-Rocketbox",
+  "commit": "0943055db6ec570bcef9f2c8b41c9e5467c808f9",
+  "license": "MIT",
+  "license_file": "LICENSE-Microsoft-Rocketbox.txt",
+  "modifications": "Only body/head/hair color textures selected; TGA converted to PNG and resized to maximum 1024 pixels, alpha retained. FBX original unchanged.",
+  "assets": [
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_01/Export/Business_Male_01.fbx",
+      "source_bytes": 520704,
+      "source_sha256": "c39987e44c031674946c2a6929abceb99b21ef3322023bbf2e31bd1705e8a130",
+      "local": "Business_Male_01\\Business_Male_01.fbx",
+      "bytes": 520704,
+      "sha256": "c39987e44c031674946c2a6929abceb99b21ef3322023bbf2e31bd1705e8a130"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_01/Textures/m005_body_color.tga",
+      "source_bytes": 12582956,
+      "source_sha256": "d60e18359910606900af6a5eff1aeb46b7e4dcbe981964af53be4a9342e17c14",
+      "local": "Business_Male_01\\m005_body_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "bytes": 884408,
+      "sha256": "0052a31549bc0b7ed25fc264c82d86b9d20e3283925259be3cb61dd8b5ee9f2b"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_01/Textures/m005_head_color.tga",
+      "source_bytes": 12582956,
+      "source_sha256": "a0f95b2f4b17b92c6c0bd21c2a76ae7e2b561f6623c33ef3e83c35dba75d210a",
+      "local": "Business_Male_01\\m005_head_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "bytes": 959218,
+      "sha256": "5864d8691cffff7c346a0b7bc07a0f6d4208fefdc9fb9f1f548c7c61c37b72c6"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Male_01/Textures/m005_opacity_color.tga",
+      "source_bytes": 4194348,
+      "source_sha256": "7793ea45a31c2153cf1ef7319ce67c60fd6c84d59767ceb3e9f7f88160a720d9",
+      "local": "Business_Male_01\\m005_opacity_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "bytes": 1605380,
+      "sha256": "e61961b318c12b4603c4ac7e92774698345e3d56b0f9e09fa87015819569b730"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_01/Export/Business_Female_01.fbx",
+      "source_bytes": 616576,
+      "source_sha256": "7a13fa1e633d7718fe53bc5a26d96552fd271db7dd48a4fe3ab93f520df23fc2",
+      "local": "Business_Female_01\\Business_Female_01.fbx",
+      "bytes": 616576,
+      "sha256": "7a13fa1e633d7718fe53bc5a26d96552fd271db7dd48a4fe3ab93f520df23fc2"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_01/Textures/f014_body_color.tga",
+      "source_bytes": 12582956,
+      "source_sha256": "168c58454bf7c28171c6f4bf2e7be2106bd0285aea576ff4076a2168d8d97aec",
+      "local": "Business_Female_01\\f014_body_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "bytes": 1060034,
+      "sha256": "c910cbecd553461a60cd97c6c6d37c89298a1f79fe160ce633891fef7b33c686"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_01/Textures/f014_head_color.tga",
+      "source_bytes": 12582956,
+      "source_sha256": "8a4f4762f69b67a4f40e80436b66e359d319606874895e0e02e51aba15a9ffd2",
+      "local": "Business_Female_01\\f014_head_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGB",
+      "bytes": 1361951,
+      "sha256": "f48aaf1ba3361f640d043772396bc0ff2e53008403df5b61cfc6a770741efd84"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/Assets/Avatars/Professions/Business_Female_01/Textures/f014_opacity_color.tga",
+      "source_bytes": 16777260,
+      "source_sha256": "2bbcf46ac04f0e913e06e36c90a7d53198c7db99d614c70dca80f0d1a95d8390",
+      "local": "Business_Female_01\\f014_opacity_color.png",
+      "size": [
+        1024,
+        1024
+      ],
+      "mode": "RGBA",
+      "bytes": 1000586,
+      "sha256": "fd6e6c4c9f4c272afddb6719bcfffcd23c308d179552c394ea7b3cf9a468628d"
+    },
+    {
+      "source": "https://raw.githubusercontent.com/microsoft/Microsoft-Rocketbox/0943055db6ec570bcef9f2c8b41c9e5467c808f9/LICENSE.md",
+      "source_bytes": 1066,
+      "source_sha256": "17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352",
+      "local": "LICENSE-Microsoft-Rocketbox.txt",
+      "bytes": 1066,
+      "sha256": "17474e386e0b9e1a700cc3d06b2b0882a2c376d9c6b49c7f8274409b8f8d2352"
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+{
+  "converter": "build_human_assets.cjs",
+  "three": "r160",
+  "changes": [
+    "centimeters to meters",
+    "preserved bind transforms",
+    "canonical joint names",
+    "authored walk cycle",
+    "PBR color and alpha materials"
+  ],
+  "files": [
+    {
+      "file": "dist\\3d\\models\\humans\\Business_Male_01.glb",
+      "bytes": 5991932,
+      "height": 1.8064532949330845,
+      "sha256": "67c0a2579494582e38aad2a25974758730b1bdacde91aab2018e606d89adf3d1"
+    },
+    {
+      "file": "dist\\3d\\models\\humans\\Business_Female_01.glb",
+      "bytes": 6899240,
+      "height": 1.7403595730933235,
+      "sha256": "2c0dbaf66d9a9a0abac2470a72a2941a4daf1bcbd7c6107c63de8f2c1907a255"
+    }
+  ]
+}

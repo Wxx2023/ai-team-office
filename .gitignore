@@ -64,4 +64,7 @@
 !/test_scene_motion.cjs
 !/test_office_motion.mjs
 !/qa_scene_controls.cjs
+!/test_desk_alignment.mjs
+!/qa_human_office.cjs
+!/build_human_assets.cjs
 !/商业化交付/三维办公室使用说明.md

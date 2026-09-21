@@ -9,6 +9,7 @@ import { OrbitControls } from './vendor/OrbitControls.js';
 import { batchStaticFurniture } from './static-furniture.js';
 import { createCampus } from './campus.js';
 import { resolveSceneConfig } from './scene-config.js';
+import { poseHumanSeated, animateHumanSeated } from './human-rig.js';
 
 const HEIGHT = 3.5, ROOM = 13;
 const DESK_W = 1.7, DESK_D = 0.85, DESK_H = 0.75;
@@ -31,6 +32,7 @@ const bone = (root, name) => { let h = null; root.traverse(o => { if (!h && o.is
 /* ---------------- 坐姿与家具 ---------------- */
 /* 只改骨骼旋转；root 的位置偏移单独算，便于走完路回来时重复套用 */
 function poseSeatedBones(root) {
+  if(root.userData.humanAvatar){poseHumanSeated(root);return;}
   const set = (n, x, y, z) => { const b = bone(root, n); if (b) b.rotation.set(x, y, z); };
   set('Hips', 0.05, 0, 0);
   set('Spine', 0.07, 0, 0); set('Spine1', 0.05, 0, 0); set('Spine2', 0.04, 0, 0);
@@ -46,6 +48,10 @@ function poseSeatedBones(root) {
 }
 function seatedOffsetY(root) {
   root.updateMatrixWorld(true);
+  if(root.userData.humanAvatar){
+    // Foot soles, not a guessed hip height, define floor contact for each body.
+    return -new THREE.Box3().setFromObject(root,true).min.y;
+  }
   const hips = bone(root, 'Hips');
   if (!hips) return 0;
   const v = new THREE.Vector3();
@@ -83,6 +89,9 @@ function makeChair() {
 
 function makeDesk() {
   const g = new THREE.Group();
+  g.name = 'office-desk';
+  // Seated employee is on -Z, looking along +Z. Keep input devices on that edge.
+  g.userData.ergonomics = { seat: [0, 0.6, -0.72], keyboard: [0, DESK_H + 0.035, -0.24], spacebarZ: -0.292, mouseX: -0.34 };
   const top = new THREE.Mesh(new THREE.BoxGeometry(DESK_W, 0.05, DESK_D), mat(0xd5c2a0, 0.72, 0.08));
   top.position.set(0, DESK_H, 0); top.castShadow = top.receiveShadow = true; g.add(top);
   const legMat = mat(0x1a2b3c, 0.5, 0.5);
@@ -93,7 +102,22 @@ function makeDesk() {
   const rail = new THREE.Mesh(new THREE.BoxGeometry(DESK_W - 0.3, 0.05, 0.05), legMat);
   rail.position.set(0, 0.16, 0); g.add(rail);
   const kb = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.02, 0.15), mat(0x152435, 0.6, 0.2));
-  kb.position.set(0, DESK_H + 0.035, 0.22); g.add(kb);
+  kb.name = 'keyboard-body';
+  kb.position.set(0, DESK_H + 0.035, -0.24); g.add(kb);
+  const keyMat = mat(0x607184, 0.78, 0.04);
+  const keyGeo = new THREE.BoxGeometry(0.027, 0.008, 0.023);
+  for (let row = 0; row < 3; row++) for (let col = 0; col < 12; col++) {
+    const key = new THREE.Mesh(keyGeo, keyMat);
+    key.position.set(-0.18 + col * 0.032, DESK_H + 0.05, -0.198 - row * 0.029); g.add(key);
+  }
+  const spacebar = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.008, 0.022), keyMat);
+  spacebar.name = 'keyboard-spacebar';
+  spacebar.position.set(0, DESK_H + 0.05, -0.292); g.add(spacebar);
+  const mouse = new THREE.Mesh(new THREE.SphereGeometry(1, 12, 8), mat(0x25394c, 0.66, 0.06));
+  mouse.name = 'mouse'; mouse.scale.set(0.036, 0.021, 0.052);
+  mouse.position.set(-0.34, DESK_H + 0.042, -0.24); g.add(mouse);
+  const wheel = new THREE.Mesh(new THREE.BoxGeometry(0.009, 0.008, 0.025), keyMat);
+  wheel.position.set(-0.34, DESK_H + 0.064, -0.222); g.add(wheel);
   const mug = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.032, 0.1, 14), mat(0xbfd4e6, 0.6, 0.05));
   mug.position.set(0.62, DESK_H + 0.075, 0.2); mug.castShadow = true; g.add(mug);
   const paper = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.012, 0.32), mat(0xc8d8e8, 0.9, 0.02));
@@ -110,22 +134,26 @@ function makeDesk() {
   return g;
 }
 
-function makeMonitor() {
+function makeMonitor(shared = null) {
   const g = new THREE.Group();
+  g.name = 'office-monitor';
+  g.userData.ergonomics = { screenNormal: [0, 0, -1], screen: [0, DESK_H + 0.42, 0.138] };
   const shell = mat(0x152435, 0.55, 0.35);
   const stand = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.02, 0.14), shell);
-  stand.position.set(0, DESK_H + 0.035, 0.02); g.add(stand);
+  stand.position.set(0, DESK_H + 0.035, 0.16); g.add(stand);
   const col = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.2, 0.05), shell);
-  col.position.set(0, DESK_H + 0.13, 0.02); g.add(col);
+  col.position.set(0, DESK_H + 0.13, 0.16); g.add(col);
   const bezel = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.38, 0.035), shell);
-  bezel.position.set(0, DESK_H + 0.42, 0.02); bezel.castShadow = true; g.add(bezel);
-  const canvas = document.createElement('canvas');
-  canvas.width = 512; canvas.height = 320;
-  const tex = new THREE.CanvasTexture(canvas);
+  bezel.position.set(0, DESK_H + 0.42, 0.16); bezel.castShadow = true; g.add(bezel);
+  const canvas = shared?.canvas || document.createElement('canvas');
+  if (!shared) { canvas.width = 512; canvas.height = 320; }
+  const tex = shared?.tex || new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  const screenMat = new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.35, metalness: 0 });
+  const screenMat = shared?.screenMat || new THREE.MeshStandardMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 1.1, roughness: 0.35, metalness: 0 });
   const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.57, 0.33), screenMat);
-  screen.position.set(0, DESK_H + 0.42, 0.04); g.add(screen);
+  screen.name = 'employee-facing-screen';
+  screen.position.set(0, DESK_H + 0.42, 0.138);
+  screen.rotation.y = Math.PI; g.add(screen);
   return { group: g, canvas, tex, screenMat };
 }
 
@@ -258,7 +286,9 @@ export function createOffice(opts) {
     else if(!wasSeated && u.walkAction)u.walkAction.reset().play();
   }
   function finishSeat(u){
+    u.person.userData.seatKind=u.destination;
     restoreRig(u);poseSeatedBones(u.person);
+    u.rest.forEach(r=>r.seated=r.b.quaternion.clone());
     const seat=u.destination==='meeting'?u.meetingSeat:u.officeSeat;
     setWorld(u,seat.x,u.home.y,seat.z);u.person.rotation.y=seat.angle;
     u.phase='seated';u.motion=null;
@@ -353,10 +383,8 @@ export function createOffice(opts) {
   function celebrate(u) { u.lastDraw=0; }
   /* --- 建工位 --- */
   async function build() {
-    const gltf = await new GLTFLoader().loadAsync('./3d/models/Xbot.glb');
+    const avatars = await Promise.all(['Business_Male_01','Business_Female_01'].map(name=>new GLTFLoader().loadAsync('./3d/models/humans/'+name+'.glb')));
     if (disposed) return;
-    const clips = {};
-    for (const c of gltf.animations) clips[c.name] = c;
 
     for (const r of state.roles) {
       const extra=state.roles.filter(x=>x.is_employee).findIndex(x=>x.id===r.id);
@@ -377,22 +405,25 @@ export function createOffice(opts) {
       workObjects.push(monitor.group);
       if (chief) {
         monitor.group.position.set(-0.36, 0, 0);
-        const second = makeMonitor();
+        monitor.group.rotation.y = -0.32;
+        const second = makeMonitor(monitor);
         second.group.position.set(0.44, 0, 0);
-        second.group.rotation.y = -0.1; g.add(second.group);workObjects.push(second.group);
-      } else monitor.group.rotation.y = 0.05;
+        second.group.rotation.y = 0.38; g.add(second.group);workObjects.push(second.group);
+      }
       g.add(monitor.group);
 
+      const avatarIndex=['hr','media','finance','research'].includes(r.id)?1:0;
+      const gltf=avatars[avatarIndex];
+      const clips=Object.fromEntries(gltf.animations.map(c=>[c.name,c]));
       const person = skeletonClone(gltf.scene);
+      person.userData.humanAvatar=true;
+      person.userData.character=avatarIndex?'商务女性':'商务男性';
       const color = new THREE.Color(ROLE_COLOR[r.id] || 0x4fd6c8);
-      const tint = new THREE.Color(0x6b7d92).lerp(color, 0.42);
       person.traverse(o => {
         if (o.isMesh || o.isSkinnedMesh) {
           o.castShadow = true; o.receiveShadow = true; o.frustumCulled = false;
-          const m = o.material.clone();
-          if (m.color) m.color.copy(tint);
-          m.roughness = 0.92; m.metalness = 0.02;
-          o.material = m;
+          // Preserve skin, hair and clothing textures; role identity lives in desk/ring UI.
+          o.material = Array.isArray(o.material)?o.material.map(m=>m.clone()):o.material.clone();
         }
       });
       const rest=[];person.traverse(b=>{if(b.isBone)rest.push({b,p:b.position.clone(),q:b.quaternion.clone(),s:b.scale.clone()});});
@@ -497,6 +528,14 @@ export function createOffice(opts) {
       u.ring.position.set(p.position.x,.012,p.position.z);
       if(moved)continue;
       if(sceneConfig.reducedMotion)continue;
+
+      if(p.userData.humanAvatar){
+        p.position.y=u.home.y;
+        animateHumanSeated(u,t,busy,u.destination==='meeting');
+        if(u.ring)u.ring.material.opacity=busy?.55+.2*Math.abs(Math.sin(t*2.4)):.4;
+        if(busy&&(!u.lastDraw||t-u.lastDraw>.35)){drawScreen(u,u.state);u.lastDraw=t;}
+        continue;
+      }
 
       /* ---- 坐姿动作 ---- */
       const spd = busy ? 2.6 : (handoff ? 1.5 : 1.15);       // 呼吸频率
@@ -605,12 +644,12 @@ export function createOffice(opts) {
       resize();
     },
     view(id) {
-      const views = { overview:[[12,15,20],[0,0,3]], office:[[7,9,10],[0,.6,0]], meeting:[[8,9,16],[0,.8,7.3]], lab:[[13,8,7],[7,1,-.5]], reception:[[-13,8,15],[-7,1,7]] };
+      const views = { overview:[[12,15,20],[0,0,3]], office:[[7,9,-10],[0,.6,0]], detail:[[2.1,1.9,-2.8],[0,1,-.35]], meeting:[[8,9,16],[0,.8,7.3]], lab:[[13,8,7],[7,1,-.5]], reception:[[-13,8,15],[-7,1,7]] };
       const v=views[id] || views.overview; camera.position.set(...v[0]); controls.target.set(...v[1]);controls.update();
     },
     /* 让指定岗位立刻起身走一圈，供验收与演示 */
     walk(id) { const u = units[id]; if (u) routeToSeat(u,u.destination==='meeting'?'office':'meeting'); },
-    diagnostics() {scene.updateMatrixWorld(true);return {built,meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,phase:u.phase,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
+    diagnostics() {scene.updateMatrixWorld(true);return {built,meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,character:u.person.userData.character,humanAvatar:Boolean(u.person.userData.humanAvatar),phase:u.phase,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftHand','RightHand','Head'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
     dispose() {
       disposed = true;
       cancelAnimationFrame(raf);

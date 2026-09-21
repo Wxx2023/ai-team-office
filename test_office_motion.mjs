@@ -6,7 +6,7 @@ class V {constructor(x=0,y=0,z=0){this.x=x;this.y=y;this.z=z;}set(x,y,z){Object.
 const context={THREE:{Vector3:V},WALK_SPEED:1.45,sceneConfig:{reducedMotion:false},poseSeatedBones(){}};
 vm.createContext(context);
 vm.runInContext(source.slice(source.indexOf('  function restoreRig'),source.indexOf('  const clock')),context);
-function employee(){const u={officePosition:new V(-2.45,0,-2.05),officeSeat:{x:-2.45,z:-2.77,angle:0},meetingSeat:{x:0,z:10,angle:Math.PI},home:{y:-.48},destination:'office',phase:'seated',rest:[],mixer:{stopAllAction(){},update(){}},person:{position:new V(0,-.48,-.72),rotation:{y:0},getWorldPosition(v){return v.set(this.position.x+u.officePosition.x,this.position.y,this.position.z+u.officePosition.z)}}};return u;}
+function employee(){const u={officePosition:new V(-2.45,0,-2.05),officeSeat:{x:-2.45,z:-2.77,angle:0},meetingSeat:{x:0,z:10,angle:Math.PI},home:{y:-.48},destination:'office',phase:'seated',rest:[],mixer:{stopAllAction(){},update(){}},person:{userData:{},position:new V(0,-.48,-.72),rotation:{y:0},getWorldPosition(v){return v.set(this.position.x+u.officePosition.x,this.position.y,this.position.z+u.officePosition.z)}}};return u;}
 function run(u){for(let i=0;i<3000&&u.motion;i++)context.advanceMotion(u,1/60);assert.equal(u.phase,'seated');}
 const u=employee();context.routeToSeat(u,'meeting');assert.equal(u.phase,'standing');run(u);assert.ok(Math.abs(u.person.position.z+u.officePosition.z-10)<1e-9);assert.equal(u.person.rotation.y,Math.PI);assert.equal(u.officePosition.z,-2.05);
 context.routeToSeat(u,'office');run(u);assert.ok(Math.abs(u.person.position.x)<1e-9);assert.ok(Math.abs(u.person.position.z+.72)<1e-9);

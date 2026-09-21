@@ -25,7 +25,7 @@ export function createSceneControls({host,state={},onChange=()=>{},onView}={}) {
   const save=document.createElement('button');save.type='submit';save.textContent='保存场景';
   form.append(scope,save,status);details.append(form);root.append(details);
   if(onView){const views=document.createElement('nav');views.className='scene-controls__views';views.setAttribute('aria-label','办公室视角');
-    for(const [id,title] of [['overview','全景'],['office','工位'],['meeting','会议室'],['lab','研发室'],['reception','接待区']]){
+    for(const [id,title] of [['overview','全景'],['office','工位'],['detail','人物近景'],['meeting','会议室'],['lab','研发室'],['reception','接待区']]){
       const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=()=>onView(id);views.append(b);
     }root.append(views);
   }
