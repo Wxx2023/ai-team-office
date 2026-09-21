@@ -1,0 +1,44 @@
+const {chromium}=require('playwright');
+const {browserPath,baseUrl}=require('./qa_environment.cjs');
+const fs=require('fs'),path=require('path');
+(async()=>{
+ const out=path.join(__dirname,'_archive/upgrade-20260920');
+ fs.mkdirSync(out,{recursive:true});
+ const browser=await chromium.launch({executablePath:browserPath,headless:true,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+ const page=await browser.newPage({viewport:{width:1500,height:1050}});const errors=[];
+ page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',e.message)});
+ const initial=await (await page.request.get(baseUrl+'/api/state')).json();
+ initial.organization.active=null;
+ await page.route('**/api/state',route=>route.fulfill({json:initial}));
+ await page.goto(baseUrl+'/#today');
+ await page.locator('canvas[data-scene="office"]').waitFor({timeout:60000}).catch(async e=>{console.log(await page.locator('.office-3d-host').innerText());throw e});
+ await page.getByRole('button',{name:'预览会议室',exact:true}).click();
+ console.log('preview clicked',await page.locator('#office-title').innerText(),await page.locator('canvas').getAttribute('data-scene'));
+ await page.locator('canvas[data-scene="meeting"]').waitFor();
+ await page.waitForTimeout(3500);
+ await page.locator('.office-section').screenshot({path:path.join(out,'会议室预览.png')});
+ await page.getByRole('button',{name:'退出预览',exact:true}).click();
+ await page.locator('canvas[data-scene="office"]').waitFor();
+ await page.waitForTimeout(1200);
+ await page.locator('.office-section').screenshot({path:path.join(out,'办公室回位.png')});
+ await page.goto(baseUrl+'/#team');
+ await page.getByRole('button',{name:'整理经验审阅清单',exact:true}).waitFor();
+ // Read-only UI inspection; report creation exercised separately through the authenticated API.
+ const reviewVisible=await page.getByText('经验库 · 来源与适用范围筛查',{exact:true}).count();
+ await page.setViewportSize({width:430,height:900});
+ await page.goto(baseUrl+'/#today');
+ await page.locator('canvas[data-scene="office"]').waitFor({timeout:60000});
+ await page.getByRole('button',{name:'预览会议室',exact:true}).click();
+ await page.waitForTimeout(2200);await page.locator('.office-section').screenshot({path:path.join(out,'会议室手机宽度.png')});
+ // Synthetic transport fixture only; no server task or meeting is created.
+ const response=await page.request.get(baseUrl+'/api/state');const state=await response.json();
+ state.organization.active={id:'ui-fixture',phase:'discussion',participants:[]};
+ await page.route('**/api/state',route=>route.fulfill({json:state}));
+ await page.reload();
+ await page.locator('canvas[data-scene="meeting"]').waitFor({timeout:60000});
+ await page.getByRole('heading',{name:'AI 团队会议室',exact:true}).waitFor();
+ const actualAuto=true;
+ const result={preview_and_return:true,automatic_meeting_fixture:!!actualAuto,review_visible:!!reviewVisible,errors};
+ fs.writeFileSync(path.join(out,'browser-qa.json'),JSON.stringify(result,null,2));console.log(result);
+ await browser.close();if(errors.length)process.exit(1);
+})().catch(e=>{console.error(e);process.exit(1)});

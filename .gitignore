@@ -70,3 +70,14 @@
 !/externalize_human_textures.cjs
 !/test_human_assets.cjs
 !/商业化交付/三维办公室使用说明.md
+
+# Cross-computer source and documentation sync; runtime exclusions above remain.
+!/*.py
+!/*.cjs
+!/*.mjs
+!/*.ps1
+!/*.md
+!/artifacts/
+/artifacts/*
+!/artifacts/*.md
+!/商业化交付/本轮交付与验证结果.md

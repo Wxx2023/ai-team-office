@@ -1,0 +1,28 @@
+const {chromium}=require('playwright');
+const {browserPath,baseUrl}=require('./qa_environment.cjs');
+const fs=require('fs'),path=require('path');
+(async()=>{
+ const out=path.join(__dirname,'_archive/knowledge-20260920');
+ fs.mkdirSync(out,{recursive:true});
+ const browser=await chromium.launch({executablePath:browserPath,headless:true});
+ const page=await browser.newPage({viewport:{width:1450,height:1050}});const errors=[];
+ page.on('pageerror',e=>errors.push(e.message));
+ await page.goto(baseUrl+'/#library');
+ await page.getByRole('heading',{name:'行业知识库 · 联网学习',exact:true}).waitFor();
+ const panel=page.locator('section.panel').filter({has:page.getByRole('heading',{name:'行业知识库 · 联网学习',exact:true})});
+ await panel.screenshot({path:path.join(out,'公司知识库.png')});
+ await page.locator('#knowledge-search-form input').fill('coating');
+ await page.locator('#knowledge-search-form button').click();
+ await page.locator('#knowledge-results details').first().waitFor();
+ await page.locator('#knowledge-results details').first().locator('summary').click();
+ const results=await page.locator('#knowledge-results').innerText();
+ if(!results.includes('来源ID'))throw Error('缺少来源定位');
+ await page.locator('#knowledge-results').screenshot({path:path.join(out,'知识检索.png')});
+ await page.setViewportSize({width:430,height:900});
+ await page.screenshot({path:path.join(out,'知识库手机宽度.png')});
+ const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2);
+ await browser.close();
+ const result={source_search:true,source_trace:true,errors,mobile_overflow:overflow};
+ fs.writeFileSync(path.join(out,'browser-qa.json'),JSON.stringify(result,null,2));console.log(result);
+ if(errors.length||overflow)process.exit(1);
+})().catch(e=>{console.error(e);process.exit(1)});
