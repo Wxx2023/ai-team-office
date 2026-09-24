@@ -12,7 +12,7 @@ export function normalizeSceneConfig(input={}) {
   return {template,companyName:cleanText(v.companyName)||'AI 团队办公室',companySecondaryName:cleanText(v.companySecondaryName),
     accent:typeof v.accent==='string' && /^#[0-9a-f]{6}$/i.test(v.accent)?v.accent.toLowerCase():SCENE_TEMPLATES[template].accent,
     quality:['auto','high','low'].includes(v.quality)?v.quality:'auto',
-    reducedMotion:v.reducedMotion===true,showDepartments:v.showDepartments!==false};
+    enableLeisure:v.enableLeisure!==false,reducedMotion:v.reducedMotion===true,showDepartments:v.showDepartments!==false};
 }
 function key(state) {
   const c=object(state?.company);

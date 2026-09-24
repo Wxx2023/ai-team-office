@@ -20,14 +20,14 @@ async function pull() {
         host, labels, state: s,
         labelObstacles() {
           const base=host.getBoundingClientRect();
-          return [...document.querySelectorAll('#scene-settings,#employee-info,body > header,body > .hint,body > .back')]
+          return [...document.querySelectorAll('#scene-settings,#scene-settings details[open] .scene-controls__form,#employee-info,body > header,body > .hint,body > .back')]
             .filter(el=>!el.hidden&&el.offsetWidth&&el.offsetHeight)
             .map(el=>{const r=el.getBoundingClientRect();return {l:r.left-base.left,r:r.right-base.left,t:r.top-base.top,b:r.bottom-base.top};});
         },
         onSelect(id) {selected=id;settings?.select(id);renderEmployee();},
         onReady() { const l = document.getElementById('loading'); if (l) l.remove(); },
         onError(message) { const l=document.getElementById('loading');if(l)l.textContent=message; },
-        onTick(info) { tick = info; render(); }
+        onTick(info) { tick = info; render();const hint=document.querySelector('.hint');if(hint)hint.textContent=info.leisureNotice||'拖动旋转 · 滚轮缩放 · 右键平移 · 点工位查看'; }
       });
       settings=createSceneControls({host:document.getElementById('scene-settings'),state:s,onChange(){office.configure();},onView(id){office.view(id);},onEmployee(id){selected=id;office.select(id);office.view('detail');renderEmployee();}});
       const toggle=document.createElement('button');toggle.type='button';toggle.textContent='预览开会';
@@ -64,7 +64,7 @@ function render() {
   if (!latest) return;
   const active = latest.tasks.filter(x => ['queued', 'running', 'delegated'].includes(x.status)).length;
   meta.textContent = (preview?'会议预览 · 不召开会议 · ':'') + '推进中 ' + active + ' · 岗位 ' + latest.roles.length +
-    (tick ? ' · 场景运行 ' + tick.seconds.toFixed(0) + 's' + (tick.walking ? ' · 走动 ' + tick.walking + ' 人' : '') : ' · 场景加载中…');
+    (tick ? ' · 场景运行 ' + tick.seconds.toFixed(0) + 's' + (tick.walking ? ' · 走动 ' + tick.walking + ' 人' : '') + (tick.leisure ? ' · 休闲场景 ' + tick.leisure + ' 人（不影响任务）' : '') : ' · 场景加载中…');
 }
 pull();
 setInterval(pull, 5000);

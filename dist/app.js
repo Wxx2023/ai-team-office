@@ -207,10 +207,16 @@ function mountOffice3D() {
     if(!host.isConnected || generation!==officeMountGeneration)return;
     office3d = m.createOffice({
       host, labels, state:sceneState, selected: officeSelected,
+      labelObstacles() {
+        const liveHost=document.getElementById('office-3d-host');if(!liveHost)return [];
+        const base=liveHost.getBoundingClientRect();
+        return [...document.querySelectorAll('#office-scene-controls details[open] .scene-controls__form')]
+          .filter(el=>el.offsetWidth&&el.offsetHeight).map(el=>{const r=el.getBoundingClientRect();return {l:r.left-base.left,r:r.right-base.left,t:r.top-base.top,b:r.bottom-base.top};});
+      },
       onReady() { if (loading) loading.remove();document.querySelectorAll('#office-3d-host .office-3d-loading').forEach(n=>n.remove()); },
       onTick(info) {
         const el = document.getElementById('office-live-tick');
-        if (el) el.textContent = state.organization?.active?'例会进行中 · 状态来自真实任务':officePreview?'会议室预览 · 未触发例会':state.engine?.active_task?'员工正在处理任务':'等待任务 / 人工反馈';
+        if (el) el.textContent = (state.organization?.active?'例会进行中 · 状态来自真实任务':officePreview?'会议室预览 · 未触发例会':state.engine?.active_task?'员工正在处理任务':'等待任务 / 人工反馈')+(info.leisure?' · '+info.leisure+' 人休闲场景（不影响任务）':'');
       },
       onSelect(id) {
         chooseOfficeEmployee(id);

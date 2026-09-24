@@ -20,7 +20,7 @@ WEB=('index.html','app.js','style.css','operations.js','operations.css','pilot.j
 # can accidentally copy local data, secrets, ad-hoc scripts or test fixtures.
 INTEGRATION_MODULES=('office_governance.py','model_policy.py','delivery_quality.py','office_connectors.py','office_access.py','work_quality.py')
 INTEGRATION_WEB=('governance.js','governance.css','access.js')
-SCENE=('campus.js','fullscreen.js','human-rig.js','office3d.js','label-layout.js','scene-config.js',
+SCENE=('billiard-room.js','leisure-routes.js','architectural-materials.js','realistic-props.js','campus.js','fullscreen.js','human-rig.js','office3d.js','label-layout.js','scene-config.js',
        'scene-controls.css','scene-controls.js','static-furniture.js')
 VENDOR=('three.module.js','OrbitControls.js','GLTFLoader.js','SkeletonUtils.js','BufferGeometryUtils.js',
         'LICENSE-threejs.txt','LICENSE-fflate.txt')

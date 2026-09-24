@@ -1,24 +1,19 @@
 import * as THREE from './vendor/three.module.js';
+import {createArchitecturalMaterials} from './architectural-materials.js';
+import {createPantry,createPlant} from './realistic-props.js';
 
 // Authored, local-only environment. Display objects are illustrative, not product claims.
 export function createCampus(scene, config) {
   const root = new THREE.Group(); root.name = 'enterprise-campus'; scene.add(root);
   const theme = config.template || 'materials-tech';
   const accent = new THREE.Color(config.accent || '#16a6a1');
-  const materials = {
-    stone: new THREE.MeshStandardMaterial({color: theme === 'enterprise' ? 0xd4d1ca : 0xd5e3e6, roughness:.82}),
-    white: new THREE.MeshStandardMaterial({color:0xe8eef0,roughness:.68}),
-    dark: new THREE.MeshStandardMaterial({color:0x263e4a,roughness:.7}),
-    metal: new THREE.MeshStandardMaterial({color:0x8098a3,roughness:.35,metalness:.65}),
-    wood: new THREE.MeshStandardMaterial({color:theme==='creative'?0xd4a387:0xc3ac88,roughness:.85}),
-    accent: new THREE.MeshStandardMaterial({color:accent,roughness:.5}),
-    glass: new THREE.MeshStandardMaterial({color:0x92c9d0,transparent:true,opacity:.17,roughness:.25,depthWrite:false}),
-    green: new THREE.MeshStandardMaterial({color:0x417e65,roughness:.9})
-  };
+  const kit=createArchitecturalMaterials();
+  const materials={stone:kit.stone,white:kit.plaster,dark:kit.dark,metal:kit.metal,wood:kit.oak,
+    accent:new THREE.MeshStandardMaterial({color:accent,roughness:.65}),glass:kit.glass};
   const geo = new THREE.BoxGeometry(1,1,1);
   function box(x,y,z,w,h,d,m=materials.white) {
     const o = new THREE.Mesh(geo,m);o.position.set(x,y,z);o.scale.set(w,h,d);
-    o.castShadow=true;o.receiveShadow=true;root.add(o);return o;
+    o.castShadow=m!==materials.glass;o.receiveShadow=true;root.add(o);return o;
   }
   function text(label,x,y,z,w=3,h=.4,flat=false) {
     const c=document.createElement('canvas'); c.width=1024;c.height=160;
@@ -28,27 +23,19 @@ export function createCampus(scene, config) {
     const o=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map,transparent:true,depthWrite:false,side:THREE.DoubleSide}));
     o.position.set(x,y,z);if(flat)o.rotation.x=-Math.PI/2;root.add(o);return o;
   }
-  // Open-front architectural cutaway: office, laboratory, reception and meeting wing.
+  // Human-scale, fully enclosed at eye level, automatically cut away from above.
   box(0,-.14,2.5,20,.28,20,materials.stone);
-  box(0,-.34,2.5,20.35,.16,20.35,materials.dark);
-  box(0,1.55,-7.4,20,3.1,.16);
-  for(const x of [-9.8,9.8])box(x,.3,2.5,.13,.6,20,materials.white);
-  box(-1.1,.008,0,9,.015,8.7,new THREE.MeshStandardMaterial({color:0xb4c9ce,roughness:1}));
-  box(0,.01,7.3,9,.018,7.5,new THREE.MeshStandardMaterial({color:theme==='enterprise'?0xc6c0b5:0xb3d1d0,roughness:1}));
-  box(7.3,.012,-.8,4.1,.018,11,new THREE.MeshStandardMaterial({color:0xc0d6db,roughness:.8}));
-  // Floor expansion joints use one instanced draw call.
-  const lines=new THREE.InstancedMesh(geo,materials.white,36);let li=0;
-  const dummy=new THREE.Object3D();
-  for(let x=-9;x<=9;x+=2){dummy.position.set(x,.014,2.5);dummy.scale.set(.018,.008,20);dummy.updateMatrix();lines.setMatrixAt(li++,dummy.matrix);}
-  for(let z=-6.5;z<12;z+=2){dummy.position.set(0,.014,z);dummy.scale.set(20,.008,.018);dummy.updateMatrix();lines.setMatrixAt(li++,dummy.matrix);}
-  lines.count=li;lines.instanceMatrix.needsUpdate=true;root.add(lines);
+  box(0,-.005,2.5,19.7,.018,19.7,kit.floor);
+  box(0,1.7,-7.4,20,3.4,.16);
+  box(0,.025,7.3,8.8,.024,7.4,kit.rug);
+  box(7.3,.014,-.8,4.1,.018,11,materials.stone);
   // Brand wall with a deliberate inset, slat rhythm and company name.
-  box(-.8,1.65,-7.25,8.5,2.25,.12,materials.white);
-  box(-.8,2.77,-7.14,8.5,.055,.08,materials.accent);
+  box(1,1.65,-7.25,6.8,2.25,.12,materials.white);
+  box(1,2.77,-7.14,6.8,.025,.08,materials.wood);
   const twoLines=Boolean(config.companySecondaryName);
-  text(config.companyName || 'AI TEAM OFFICE',-.8,twoLines?2.27:2.18,-7.11,7,.62);
-  if(twoLines)text(config.companySecondaryName,-.8,1.83,-7.11,5.5,.48);
-  text(theme==='materials-tech'?'新材料 · 研发 · 产业协同':theme==='creative'?'创意 · 内容 · 品牌协作':'企业协作 · 交付 · 决策',-.8,twoLines?1.35:1.48,-7.1,5,.34);
+  text(config.companyName || 'AI TEAM OFFICE',1,twoLines?2.27:2.18,-7.11,5.8,.48);
+  if(twoLines)text(config.companySecondaryName,1,1.83,-7.11,4.8,.4);
+  text(theme==='materials-tech'?'新材料 · 研发 · 产业协同':theme==='creative'?'创意 · 内容 · 品牌协作':'企业协作 · 交付 · 决策',1,twoLines?1.35:1.48,-7.1,5,.34);
   for(let i=0;i<10;i++)box(-9+i*.3,1.5,-7.2,.075,2.7,.12,materials.wood);
   const departmentLabels=[];
   departmentLabels.push(text('团队工作区',-1, .045,-4.7,3,.42,true));
@@ -84,22 +71,47 @@ export function createCampus(scene, config) {
     text(samples[i],-7.8,.84,z+.31,2.2,.28);
   }
   // Reception seating: upholstery, cushions and low coffee table.
-  const upholstery=new THREE.MeshStandardMaterial({color:theme==='creative'?0xb98370:0x719b9e,roughness:1});
-  box(-7.2,.43,8,3.3,.48,1,upholstery);box(-7.2,.92,7.58,3.3,.72,.24,upholstery);
-  for(const x of [-8.78,-5.62])box(x,.74,8,.2,.64,1.02,upholstery);
-  for(let i=0;i<3;i++)box(-8.22+i*1.02,.73,8, .97,.13,.78,upholstery);
-  box(-7.2,.4,9.5,2,.10,.8,materials.wood);for(const x of [-8,-6.4])box(x,.18,9.5,.055,.4,.6,materials.metal);
-  // Planters soften the industrial materials; each foliage clump shares geometry.
-  const leafGeo=new THREE.SphereGeometry(.25,8,6), potGeo=new THREE.CylinderGeometry(.22,.17,.4,12);
-  for(const [x,z] of [[-9,-6],[9,-6],[-9,12],[9,12],[4.65,4]]){
-    const pot=new THREE.Mesh(potGeo,materials.white);pot.position.set(x,.2,z);root.add(pot);
-    for(let j=0;j<4;j++){const leaf=new THREE.Mesh(leafGeo,materials.green);leaf.position.set(x+Math.sin(j*2)*.16,.58+j*.16,z+Math.cos(j*2)*.13);leaf.scale.set(.7,1.6,.7);root.add(leaf);}
+  const upholstery=kit.fabric;
+  function softBox(x,y,z,w,h,d,m=upholstery){
+    const r=Math.min(.045,h/4),shape=new THREE.Shape();shape.moveTo(-w/2,-h/2);shape.lineTo(w/2,-h/2);shape.lineTo(w/2,h/2);shape.lineTo(-w/2,h/2);shape.closePath();
+    const geometry=new THREE.ExtrudeGeometry(shape,{depth:d-2*r,bevelEnabled:true,bevelThickness:r,bevelSize:r,bevelSegments:3,steps:1});geometry.translate(0,0,-d/2+r);
+    const o=new THREE.Mesh(geometry,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;root.add(o);return o;
   }
+  softBox(-7.2,.27,8,3.3,.28,1,upholstery);softBox(-7.2,.79,7.58,3.3,.72,.24,upholstery);
+  for(const x of [-8.78,-5.62])softBox(x,.58,8,.2,.56,1.02,upholstery);
+  for(let i=0;i<3;i++)softBox(-8.22+i*1.02,.47,8, .97,.13,.78,upholstery);
+  box(-7.2,.4,9.5,2,.10,.8,materials.wood);for(const x of [-8,-6.4])box(x,.18,9.5,.055,.4,.6,materials.metal);
+  for(const x of [-8.25,-6.15]){const cushion=softBox(x,.73,7.88,.46,.42,.16);cushion.rotation.set(-.2,0,x< -7?.15:-.15);}
+  // Slender aluminium glazing with realistic sill and reveal dimensions.
+  for(const x of [-9.85,9.85]){
+    box(x,.07,2.5,.12,.14,20,materials.metal);
+    box(x,3.32,2.5,.18,.16,20,materials.white);
+    for(let z=-7.3;z<=12.5;z+=2.8)box(x,1.7,z,.055,3.3,.055,materials.metal);
+    box(x,1.75,2.5,.016,3.1,19.6,materials.glass);
+  }
+  const ceiling=new THREE.Group();ceiling.name='interior-ceiling';root.add(ceiling);
+  const ceilingPanel=new THREE.Mesh(new THREE.BoxGeometry(20,.08,20),materials.white);ceilingPanel.position.set(0,3.45,2.5);ceiling.add(ceilingPanel);
+  for(const x of [-6,0,6]){
+    const strip=new THREE.Mesh(new THREE.BoxGeometry(.065,.016,15),kit.light);strip.position.set(x,3.399,2.5);ceiling.add(strip);
+    const track=new THREE.Mesh(new THREE.BoxGeometry(.11,.03,15.06),materials.metal);track.position.set(x,3.421,2.5);ceiling.add(track);
+  }
+  const pantry=createPantry();pantry.name='coffee-pantry';pantry.position.set(-6.15,0,-6.65);root.add(pantry);
+  text('COFFEE  /  BREAK',-6.35,2.9,-7.12,3,.28);
+  for(const [x,z,h] of [[-9,0,2],[-9,6.7,1.8],[4.7,-6.4,1.9],[-5.25,11.5,1.45]]){
+    const plant=createPlant(h);plant.position.set(x,0,z);root.add(plant);
+  }
+  box(-12,-.12,2.5,3.8,.2,23,materials.stone);box(12,-.12,2.5,3.8,.2,23,materials.stone);
+  for(const side of [-1,1])for(const z of [-5,1,7,12]){const tree=createPlant(3.6);tree.position.set(side*12.5,-.2,z);root.add(tree);}
+  box(0,.07,-7.27,20,.14,.035,materials.metal);
+  const slats=new THREE.InstancedMesh(geo,materials.wood,26),slatPose=new THREE.Object3D();
+  for(let i=0;i<26;i++){slatPose.position.set(-4.1+i*.32,3.17,7.3);slatPose.scale.set(.12,.14,4.6);slatPose.updateMatrix();slats.setMatrixAt(i,slatPose.matrix);}slats.instanceMatrix.needsUpdate=true;slats.castShadow=true;slats.receiveShadow=true;ceiling.add(slats);
+  const pendant=new THREE.Mesh(new THREE.BoxGeometry(3.6,.055,.12),kit.light);pendant.position.set(0,2.65,7.3);ceiling.add(pendant);
+  for(const x of [-1.5,1.5])ceiling.attach(box(x,2.91,7.3,.012,.48,.012,materials.dark));
   // Merge repeated static boxes by material, keeping one draw call per material.
   const batches=new Map();
   for(const o of [...root.children])if(o.isMesh && o.geometry===geo){if(!batches.has(o.material))batches.set(o.material,[]);batches.get(o.material).push(o);}
-  for(const [material,items] of batches){const batch=new THREE.InstancedMesh(geo,material,items.length);items.forEach((o,i)=>{o.updateMatrix();batch.setMatrixAt(i,o.matrix);root.remove(o);});batch.instanceMatrix.needsUpdate=true;batch.castShadow=true;batch.receiveShadow=true;root.add(batch);}
+  for(const [material,items] of batches){const batch=new THREE.InstancedMesh(geo,material,items.length);items.forEach((o,i)=>{o.updateMatrix();batch.setMatrixAt(i,o.matrix);root.remove(o);});batch.instanceMatrix.needsUpdate=true;batch.castShadow=material!==materials.glass;batch.receiveShadow=true;root.add(batch);}
   departmentLabels.forEach(o=>o.visible=config.showDepartments!==false);
   function dispose(){root.traverse(o=>{o.geometry?.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});root.removeFromParent();}
-  return {root,dispose};
+  return {root,dispose,update(camera){ceiling.visible=camera.position.y<3.35;departmentLabels.forEach(o=>o.visible=config.showDepartments!==false&&camera.position.y>5);}};
 }

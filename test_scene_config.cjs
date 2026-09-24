@@ -10,6 +10,7 @@ test('Scene settings validate input and isolate company preferences',async()=>{
   globalThis.matchMedia=()=>({matches:true});
   const a={company:{profile_id:'a',company_name:'甲公司'}},b={company:{profile_id:'b',company_name:'乙公司'}};
   assert.equal(resolveSceneConfig(a).companyName,'甲公司');
+  assert.equal(resolveSceneConfig(a).enableLeisure,true);
   assert.equal(resolveSceneConfig(a).reducedMotion,true);
   saveSceneConfig(a,{template:'creative',companyName:'甲新名称',quality:'low',showDepartments:false,reducedMotion:false});
   assert.equal(resolveSceneConfig(a).accent,'#9b61ca');
@@ -17,6 +18,7 @@ test('Scene settings validate input and isolate company preferences',async()=>{
   assert.equal(resolveSceneConfig(b).companyName,'乙公司');
   assert.equal(resolveSceneConfig(a).showDepartments,false);
   assert.equal(resolveSceneConfig(a).reducedMotion,false);
+  saveSceneConfig(a,{enableLeisure:false});assert.equal(resolveSceneConfig(a).enableLeisure,false);assert.equal(resolveSceneConfig(b).enableLeisure,true);
   assert.equal(resolveSceneConfig({...a,company:{...a.company,company_name:'更名'}}).companyName,'甲新名称');
   const safe=normalizeSceneConfig({template:'__proto__',accent:'url(https://invalid)',companyName:'<script>\u0000'+ 'x'.repeat(200),quality:'ultra'});
   assert.equal(safe.template,'materials-tech');assert.equal(safe.accent,'#089fba');assert.equal(safe.quality,'auto');
