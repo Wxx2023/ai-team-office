@@ -384,7 +384,9 @@ def schedule_state():
  if tid:
   with connect() as c:r=c.execute('SELECT id,title,status,updated_at,error FROM tasks WHERE id=?',(tid,)).fetchone()
   if r:last=dict(r)
- return {'enabled':enabled,'time':plan,'ran_today':ran_today,'catch_up':catch_up,'next_run_at':next_at.isoformat(timespec='seconds'),'last_task':last}
+ return {'enabled':enabled,'time':plan,'ran_today':ran_today,'catch_up':catch_up,'next_run_at':next_at.isoformat(timespec='seconds'),'last_task':last,
+  'checked_at':getattr(ENGINE,'scheduler_checked_at',None),'error':getattr(ENGINE,'scheduler_error',None),
+  'availability_note':'电脑和服务须保持运行；睡眠、关机期间无法执行，恢复后补排。排入时间不等于模型交付完成时间。'}
 def event(c,task,role,kind,msg):c.execute('INSERT INTO events(task_id,role,kind,message,created_at) VALUES(?,?,?,?,?)',(task,role,kind,msg,now()))
 def new_task(c,title,instruction,role='chief',kind='work',parent=None,source='董事长'):
  if role not in ROLEMAP:raise ValueError('岗位不存在')
@@ -759,15 +761,26 @@ class Engine:
    tid=new_task(c,'董事长晨报（本地资料版）',BRIEFING_INSTRUCTION,'chief','work',source='每日晨报')
    set_setting(c,'briefing_task_id',tid)
    event(c,tid,'chief','schedule','已按每日 '+plan+' 的计划自动排入晨报（本地资料版）；本轮只覆盖本地已登记资料。')
+ def clock_tick(self):
+  """Clock work must keep running while the single model worker is busy."""
+  self.schedule()
+  if settings().get('enabled'):
+   with LOCK,connect() as c:org.tick(c,__import__(__name__))
+  if time.monotonic()-getattr(self,'last_knowledge_check',0)>60:
+   self.last_knowledge_check=time.monotonic()
+   knowledge.start(__import__(__name__))
+   connectors.maybe_sync(__import__(__name__))
+  self.scheduler_checked_at=now()
+  self.scheduler_error=None
+ def clock_loop(self):
+  while not self.stop:
+   try:self.clock_tick()
+   except Exception as e:self.scheduler_error=type(e).__name__+': '+str(e)[:300]
+   time.sleep(1)
  def loop(self):
   while not self.stop:
    try:
     self.watch()
-    self.schedule()
-    if time.time()-getattr(self,'last_knowledge_check',0)>60:
-     self.last_knowledge_check=time.time()
-     knowledge.start(__import__(__name__))
-     connectors.maybe_sync(__import__(__name__))
     self.company_learning_tick()
     cfg=settings()
     if not cfg['enabled']:time.sleep(1);continue
@@ -776,7 +789,6 @@ class Engine:
      self.resume_consultations(c)
      innovation.advance(c,__import__(__name__))
      knowledge.maybe_study(c,__import__(__name__))
-     org.tick(c,__import__(__name__))
      operations.sync(c,__import__(__name__))
      for p in c.execute("SELECT id FROM tasks WHERE status='delegated'").fetchall():
       ch=c.execute('SELECT status FROM tasks WHERE parent_id=?',(p['id'],)).fetchall()
@@ -1294,6 +1306,7 @@ class Handler(BaseHTTPRequestHandler):
 
 if __name__=='__main__':
  init();server=ThreadingHTTPServer(('127.0.0.1',PORT),Handler)
+ threading.Thread(target=ENGINE.clock_loop,daemon=True,name='office-clock').start()
  threading.Thread(target=ENGINE.loop,daemon=True).start()
  print(f'AI Office ready: http://127.0.0.1:{PORT}',flush=True)
  try:server.serve_forever()

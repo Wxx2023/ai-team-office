@@ -1,8 +1,9 @@
 """Bounded public research collection; raw references never become company facts."""
-import hashlib, html, json, re, threading, time
+import hashlib, html, json, re, threading, time, ssl
 from datetime import datetime, timedelta
 from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, build_opener, HTTPRedirectHandler
+from urllib.error import HTTPError, URLError
 from xml.etree import ElementTree as ET
 
 TOPICS = [
@@ -99,10 +100,26 @@ def fetch(url):
  p=urlsplit(url)
  if p.scheme!='https' or p.hostname not in HOSTS or p.port not in (None,443):raise ValueError('不是已配置的公开检索接口')
  req=Request(url,headers={'User-Agent':'JunyuKnowledge/1.0 (public research metadata reader)','Accept':'application/json, application/atom+xml, application/rss+xml, application/xml'})
- with build_opener(NoRedirect()).open(req,timeout=20) as response:
-  raw=response.read(2*1024*1024+1)
- if len(raw)>2*1024*1024:raise ValueError('接口响应超过2MB，本轮停止读取')
- return raw
+ for attempt in range(3):
+  try:
+   with build_opener(NoRedirect()).open(req,timeout=20) as response:
+    raw=response.read(2*1024*1024+1)
+   if len(raw)>2*1024*1024:raise ValueError('接口响应超过2MB，本轮停止读取')
+   return raw
+  except (HTTPError,URLError,TimeoutError,ConnectionError,ssl.SSLError) as exc:
+   reason=exc.reason if isinstance(exc,URLError) else exc
+   if isinstance(exc,HTTPError):
+    retry=exc.code in (408,429,500,502,503,504)
+    retry_after=exc.headers.get('Retry-After','') if exc.headers else ''
+    # Do not shorten a provider's requested cooldown or retry permanent 4xx.
+    if retry_after and (not retry_after.isdigit() or int(retry_after)>20):retry=False
+    delay=max(2**(attempt+1),int(retry_after or 0)) if retry else 0
+    exc.close()
+   else:
+    retry=not isinstance(reason,ssl.SSLCertVerificationError)
+    delay=2**(attempt+1)
+   if not retry or attempt==2:raise
+   time.sleep(delay)
 
 def make_record(title,url,provider,kind,published,body,coverage,topics,identity=None,metadata=None):
  url=safe_url(url);title=clean(title,400)

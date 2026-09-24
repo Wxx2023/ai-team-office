@@ -139,6 +139,7 @@ def snapshot(data):
 
 def search(data,role='chief',query='',limit=20,rotate=False):
  tokens=list(dict.fromkeys(re.findall(r'[A-Za-z]{3,}|[\u4e00-\u9fff]{2,8}',ROLE_TOPICS.get(role,'')+' '+query)))[:60]
+ query_tokens=list(dict.fromkeys(re.findall(r'[A-Za-z]{3,}|[\u4e00-\u9fff]{2,8}',query)))[:60]
  # Chinese task phrases can be long; role keywords ensure useful short terms.
  try:
   with connection(data) as c:
@@ -146,16 +147,20 @@ def search(data,role='chief',query='',limit=20,rotate=False):
    reads={(r['file_id'],r['locator'],r['sha']):r['n'] for r in c.execute('SELECT file_id,locator,sha,count(*) n FROM library_reads WHERE role=? GROUP BY file_id,locator,sha',(role,))} if rotate else {}
  except sqlite3.OperationalError:return []
  def rank(r):
-  text=(r['rel']+' '+r['body']).lower();score=sum(text.count(t.lower()) for t in tokens)
+  text=(r['rel']+' '+r['body']).lower()
+  # Explicit task subjects outrank repeated department words in long policies.
+  # Cap term frequency so a dense generic document cannot crowd out a short source.
+  direct=sum(t.lower() in text for t in query_tokens)
+  score=sum(min(2,text.count(t.lower())) for t in tokens)
   if any(w in r['rel'] for w in ('波斯语','英文','_EN')):score*=.3
   if query and query in r['rel']:score+=100
   score/=1+reads.get((r['file_id'],r['locator'],r['sha']),0)
-  return score
+  return (direct,score)
  rows.sort(key=rank,reverse=True);out=[];counts={}
  for r in rows:
-  if not role and rank(r)<=0:continue
+  if not role and rank(r)==(0,0):continue
   if counts.get(r['file_id'],0)>=3:continue
-  if rank(r)<=0 and len(out)>=8:break
+  if rank(r)==(0,0) and len(out)>=8:break
   counts[r['file_id']]=counts.get(r['file_id'],0)+1;out.append(r)
   if len(out)>=limit:break
  return out

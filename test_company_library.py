@@ -24,6 +24,12 @@ class CompanyTests(unittest.TestCase):
   f=self.src/'政策_内部审阅.docx'
   with zipfile.ZipFile(f,'w') as z:z.writestr('word/document.xml','<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>模板价格不是回款</w:t></w:r></w:p></w:body></w:document>')
   lib.sync(self.data,self.src);rows=lib.search(self.data,'agency');self.assertEqual(rows[0]['locator'],'段落 1');self.assertIn('不等于已批准',rows[0]['warning'])
+ def test_explicit_subject_is_not_crowded_out_by_department_terms(self):
+  for i in range(25):(self.src/f'generic-{i}.md').write_text('代理 合作 城市 服务 施工 招商 '*100,'utf-8')
+  (self.src/'specific.md').write_text('伊朗市场 任命书 Saeid 已核验正文，授权期限待确认','utf-8')
+  lib.sync(self.data,self.src)
+  rows=lib.search(self.data,'agency','伊朗市场 任命书 Saeid',limit=3)
+  self.assertEqual(rows[0]['rel'],'specific.md')
  def test_study_phases_no_duplicate_and_no_hr_to_peers(self):
   with app.connect() as c:
    root=inn.start(c,app,'r1',True)
