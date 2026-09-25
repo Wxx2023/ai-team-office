@@ -22,3 +22,8 @@
 .ws-label-leader::after{content:'';position:absolute;right:-2px;top:-2px;width:5px;height:5px;border-radius:50%;background:#385744}
 .ws-labels[data-mode=roster]{display:flex;flex-wrap:wrap;align-content:flex-start;align-items:flex-start;gap:5px;box-sizing:border-box;padding:4px;overflow:auto;pointer-events:auto;overscroll-behavior:contain;background:#f3f5edcf;border-radius:8px}
 .ws-labels[data-mode=roster] .ws-label{position:relative;left:auto;top:auto;max-width:min(220px,100%);flex:0 1 auto}
+
+/* Floating employee names: no card fill, border, blur, or box glow in any state. */
+.ws-labels .ws-label,.ws-labels .ws-label.selected,.ws-labels .ws-label.working,.ws-labels .ws-label.handoff,.ws-labels .ws-label.meeting-speaking,.ws-labels .ws-label[data-offscreen=true]{background:transparent!important;border:0!important;border-radius:0;box-shadow:none!important;backdrop-filter:none!important;text-shadow:0 1px 2px #fff,0 0 4px #ffffffe6}
+.ws-labels .ws-label b{font-weight:700}
+.ws-labels .ws-label.meeting-speaking b{color:#126d49!important}

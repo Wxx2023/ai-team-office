@@ -77,6 +77,24 @@ class AccessHTTPTests(unittest.TestCase):
         self.assertEqual(status, 201, body)
         return body['id']
 
+    def test_contact_delete_restore_admin_only_and_csrf_protected(self):
+        self.enable()
+        admin, _, _ = self.login('admin')
+        status, contact, _ = self.request(admin, '/api/organizer/contact', {'name': '可恢复测试客户'})
+        self.assertEqual(status, 200)
+        for role in ('operator', 'viewer'):
+            client, _, _ = self.login(role)
+            for route in ('contact-delete', 'contact-restore'):
+                self.assertEqual(self.request(client, '/api/organizer/' + route, {'id': contact['id']})[0], 403)
+        self.assertEqual(self.request(admin, '/api/organizer/contact-delete', {'id': contact['id']}, csrf=False)[0], 403)
+        self.assertEqual(self.request(admin, '/api/organizer/contact-delete', {'id': contact['id']}, origin='https://example.test')[0], 403)
+        self.assertEqual(self.request(admin, '/api/organizer/contact-delete', {'id': contact['id']})[0], 200)
+        state = self.request(admin, '/api/organizer')[1]
+        self.assertEqual(state['contacts'], [])
+        self.assertEqual(state['deleted_contacts'][0]['id'], contact['id'])
+        self.assertEqual(self.request(admin, '/api/organizer/contact-restore', {'id': contact['id']})[0], 200)
+        self.assertEqual(self.request(admin, '/api/organizer')[1]['contacts'][0]['id'], contact['id'])
+
     def test_public_session_login_cookie_and_anonymous_state(self):
         client = self.client()
         status, body, _ = self.request(client, '/api/access/session')
@@ -117,7 +135,7 @@ class AccessHTTPTests(unittest.TestCase):
         for role in ('operator', 'viewer'):
             client, _, _ = self.login(role)
             for path in ('/api/export', '/api/hr', '/api/library-file', '/api/library-search?q=test',
-                         '/api/deliverable?id=0123456789abcdef', '/api/notes', '/api/logs'):
+                         '/api/deliverable?id=0123456789abcdef', '/api/task?id=0123456789abcdef', '/api/notes', '/api/logs'):
                 self.assertEqual(self.request(client, path)[0], 403, (role, path))
             for path in ('/api/approval', '/api/operations', '/api/operations/review', '/api/settings',
                          '/api/usage/config', '/api/company/profile', '/api/access/config',

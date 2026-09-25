@@ -76,6 +76,17 @@ class MeteringTests(unittest.TestCase):
             self.assertEqual((s['usage_missing'],s['price_missing'],s['cost_unknown']),(1,2,2))
             self.assertEqual(s['reported_input_tokens'],20)
 
+    def test_calendar_month_excludes_previous_month_and_future_day(self):
+        with self.app.connect() as c:
+            for ident, when in enumerate(('2026-08-31T12:00:00+08:00','2026-09-01T12:00:00+08:00','2026-09-20T12:00:00+08:00','2026-09-21T12:00:00+08:00'), 100):
+                self.finish(c,ident,{})
+                c.execute('UPDATE usage_attempts SET started_at=? WHERE attempt_id=?',(when,ident))
+            data=meter.snapshot(c,self.app)
+            self.assertEqual(data['this_month']['attempts'],2)
+            self.assertEqual(data['today']['attempts'],1)
+            self.assertEqual(data['last_30_days']['attempts'],3)
+            self.assertIsNone(data['this_month']['known_estimated_cost_cny'])
+
     def test_missing_cache_rate_split_never_assumes_zero(self):
         with self.app.connect() as c:
             self.price(c)

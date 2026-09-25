@@ -169,13 +169,13 @@ def run(engine,app,t,rd,prompt,schema,cfg):
     problems.append('DeepSeek未配置密钥');routing['skipped'].append({'provider':provider,'reason':'DeepSeek未配置密钥'});continue
    if provider=='codex' and not app.find_codex():
     problems.append('Codex未安装');routing['skipped'].append({'provider':provider,'reason':'Codex未安装'});continue
-   model=str(cfg.get('deepseek_model') or 'deepseek-flash') if provider=='deepseek' else LOCAL_MODEL if provider=='local' else cfg.get('codex_model')
+   model=str(cfg.get('deepseek_model') or 'deepseek-v4-pro') if provider=='deepseek' else LOCAL_MODEL if provider=='local' else cfg.get('codex_model')
    budget_problem=metering.budget_check(c,app,provider,model=model,task_id=t['id'])
    if budget_problem:
     problems.append(provider+'：'+budget_problem);routing['skipped'].append({'provider':provider,'reason':budget_problem});estimate_blocked=True;continue
    if attempted:
     count=c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(app.now()[:10]+'%',)).fetchone()[0]
-    if count>=cfg['daily_limit']:raise BudgetError('自动切换等待：今日应用调用上限已达，下一日继续；这不是账号余额不足。')
+    if cfg['daily_limit']>0 and count>=cfg['daily_limit']:raise BudgetError('自动切换等待：今日应用调用上限已达，下一日继续；这不是账号余额不足。')
     app.event(c,t['id'],t['role'],'started','备用后端调用：'+provider+'（同样计入每日上限）')
    c.execute('INSERT INTO model_attempts(task_id,provider,status,detail,created_at) VALUES(?,?,?,?,?)',(t['id'],provider,'running','',app.now()));attempt_id=c.execute('SELECT last_insert_rowid()').fetchone()[0]
    metering.begin(c,app,attempt_id,t['id'],provider,model)

@@ -59,6 +59,8 @@ function renderEmployee(){
   const a=document.createElement('a');
   a.href=task?.id?'/?'+new URLSearchParams({task:task.id}).toString()+'#tasks':'/#tasks';
   a.textContent=task?'查看此任务与交付 ↗':'查看任务列表 ↗';box.append(a);
+  const summary=document.createElement('p');summary.textContent=task?.result?.summary?'最近交付：'+task.result.summary.slice(0,150):'';box.append(summary);
+  const employeeLink=document.createElement('a');employeeLink.href='/?employee='+encodeURIComponent(r.id)+'#people';employeeLink.textContent='打开员工工作卡 / 交办 →';box.append(employeeLink);
 }
 function render() {
   if (!latest) return;

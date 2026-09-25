@@ -19,7 +19,11 @@ test('Scene settings validate input and isolate company preferences',async()=>{
   assert.equal(resolveSceneConfig(a).showDepartments,false);
   assert.equal(resolveSceneConfig(a).reducedMotion,false);
   saveSceneConfig(a,{enableLeisure:false});assert.equal(resolveSceneConfig(a).enableLeisure,false);assert.equal(resolveSceneConfig(b).enableLeisure,true);
-  assert.equal(resolveSceneConfig({...a,company:{...a.company,company_name:'更名'}}).companyName,'甲新名称');
+  const renamed={...a,company:{...a.company,company_name:'更名',company_secondary_name:'集团名称'}};
+  assert.equal(resolveSceneConfig(renamed).companyName,'更名');
+  assert.equal(resolveSceneConfig(renamed).companySecondaryName,'集团名称');
+  assert.equal(saveSceneConfig(renamed,{companyName:'过时浏览器名称'}).companyName,'更名');
+  assert.equal(resolveSceneConfig(b).companySecondaryName,'');
   const safe=normalizeSceneConfig({template:'__proto__',accent:'url(https://invalid)',companyName:'<script>\u0000'+ 'x'.repeat(200),quality:'ultra'});
   assert.equal(safe.template,'materials-tech');assert.equal(safe.accent,'#089fba');assert.equal(safe.quality,'auto');
   assert.ok(safe.companyName.length<=64);assert.ok(!/[<>\u0000]/.test(safe.companyName));

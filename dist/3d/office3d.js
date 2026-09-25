@@ -15,6 +15,7 @@ import { createOfficeEnvironment, createArchitecturalMaterials } from './archite
 import { resolveSceneConfig } from './scene-config.js';
 import { poseHumanSeated, animateHumanSeated, poseHumanLeisure } from './human-rig.js';
 import { layoutOfficeLabels } from './label-layout.js';
+import {createTableMeetingDisplay,meetingPresentation} from './meeting-panel.js';
 
 const HEIGHT = 3.5, ROOM = 13;
 const DESK_W = 1.7, DESK_D = 0.85, DESK_H = 0.75;
@@ -189,6 +190,8 @@ export function createOffice(opts) {
   let host = opts.host, labelLayer = opts.labels;
   const onSelect = opts.onSelect || (() => {});
   let state = opts.state, selected = opts.selected || 'chief';
+
+  let meetingState=meetingPresentation(state);
   let sceneConfig = resolveSceneConfig(state);
   const units = {}, pickables = [];
   const chairGeometryCache=new Map();
@@ -234,6 +237,7 @@ export function createOffice(opts) {
   light.rotation.x=Math.PI/2;light.scale.y=.72;light.position.y=.9;conference.add(light);
   for(let i=0;i<state.roles.length;i++){const a=i*Math.PI*2/state.roles.length;const pad=new THREE.Mesh(new THREE.BoxGeometry(.35,.012,.25),mat(0x353c3b));pad.position.set(Math.sin(a)*2.18,.9,Math.cos(a)*1.54);pad.rotation.y=a;conference.add(pad);}
   conference.position.z=7.3;conference.visible=true;scene.add(conference);
+  const meetingPanel=createTableMeetingDisplay(THREE,conference,canvas,camera,state);
   let conferenceMode=false;
   function isMeeting(){return Boolean(state.organization?.active || state.scene_preview);}
   function meetingMembers(){
@@ -241,12 +245,11 @@ export function createOffice(opts) {
     return rows?.length ? new Set(['chief',...rows.map(r=>r.role)]) : new Set(state.roles.map(r=>r.id));
   }
   function meetingSpeaking(u){
-    const m=state.organization?.active;
-    return Boolean(!state.scene_preview && m && ((m.participants||[]).some(t=>t.role===u.role.id && t.status==='running') || (state.tasks||[]).some(t=>t.role===u.role.id && t.status==='running' && (t.parent_id===m.id || t.id===m.id))));
+    return Boolean(meetingState.running.some(t=>t.role===u.role.id));
   }
   function applyRoom(){
     const next=isMeeting(), members=meetingMembers();
-    if(next!==conferenceMode){sceneView=next?"meeting":"interior";detailView=false;camera.position.set(...(next?[6.2,2.15,11.7]:[8.6,2.05,11.8]));controls.target.set(next?0:-1.1,1.15,next?7.3:-.6);}
+    if(next!==conferenceMode){sceneView=next?"meeting":"interior";detailView=false;camera.position.set(...(next?[0,6.8,12]:[8.6,2.05,11.8]));controls.target.set(next?0:-1.1,1.15,next?7.3:-.6);}
     conferenceMode=next;conference.visible=true;
     Object.values(units).forEach(u=>{
       const destination=next && members.has(u.role.id)?'meeting':'office';
@@ -319,7 +322,7 @@ export function createOffice(opts) {
     const k=d<=step?1:step/d;setWorld(u,x+dx*k,0,z+dz*k);
     if(d<=step){m.index++;if(m.index>=m.points.length){
       if(u.leisure){
-        u.person.rotation.y=LEISURE_SPOTS[u.leisure.kind].angle;
+        u.person.rotation.y=u.leisure.kind==='pool'&&u.leisure.slot===1?-Math.PI/2:LEISURE_SPOTS[u.leisure.kind].angle;
         if(u.leisure.kind==='rest'){
           m.startPose=u.rest.map(r=>r.b.quaternion.clone());m.startY=p.position.y;
           u.mixer.stopAllAction();u.rest.forEach((r,i)=>r.b.quaternion.copy(m.startPose[i]));u.phase='sitting';m.time=0;
@@ -336,7 +339,7 @@ export function createOffice(opts) {
   let lastTick = -1;
   const raycaster = new THREE.Raycaster(), pointer = new THREE.Vector2();
 
-  let campus = createCampus(scene, sceneConfig);
+  let campus = createCampus(scene, sceneConfig,{host,renderer});
   const billiards=createBilliardRoom();billiards.root.position.set(7,0,8.4);scene.add(billiards.root);
   const coffeeCup=new THREE.Group();coffeeCup.name='leisure-coffee-cup';scene.add(coffeeCup);
   const cupMaterial=mat(0xf3eee2,.3,0);
@@ -344,9 +347,11 @@ export function createOffice(opts) {
   const cupHandle=new THREE.Mesh(new THREE.TorusGeometry(.023,.005,6,14),cupMaterial);cupHandle.position.set(.042,.05,0);coffeeCup.add(cupHandle);coffeeCup.visible=false;
   function startLeisure(u,kind){
     if(!u||u.leisure||u.motion||u.destination!=='office'||!eligibleForLeisure(u.state?.mode,isMeeting(),sceneConfig.reducedMotion||sceneConfig.enableLeisure===false))return false;
-    if(Object.values(units).some(x=>x.leisure?.kind===kind))return false;
+    const peers=Object.values(units).filter(x=>x.leisure?.kind===kind);if(peers.length>=(kind==='pool'?2:1))return false;
     const here=u.person.getWorldPosition(new THREE.Vector3()),path=leisurePath(u.officeSeat,kind);
-    u.leisure={kind,path,elapsed:0};u.phase='standing';
+    const slot=kind==='pool'?(peers.some(x=>x.leisure.slot===0)?1:0):0;
+    if(kind==='pool'&&slot===1){path.splice(-1,1,[8.35,5.8],[8.35,8.4]);}
+    u.leisure={kind,path,slot,elapsed:0};u.phase='standing';
     u.motion={points:path,index:0,time:0,startY:here.y,startPose:u.rest.map(r=>r.b.quaternion.clone())};
     u.mixer.stopAllAction();return true;
   }
@@ -356,8 +361,9 @@ export function createOffice(opts) {
     const available=Object.values(units).filter(u=>!u.leisure&&!u.motion&&eligibleForLeisure(u.state?.mode,false,false)&&(demonstrate||t>u.nextBreakAt));
     available.sort((a,b)=>(a.lastBreakAt||0)-(b.lastBreakAt||0));
     let count=0;
+    if(active===0&&available.length>=2&&(demonstrate||available.some(u=>u.breakCount%3===2))){for(const u of available.slice(0,2)){if(startLeisure(u,'pool')){u.lastBreakAt=t;u.breakCount++;count++;}}return count;}
     for(const u of available){
-      const kinds=demonstrate?['pool','rest','coffee']:[['coffee','rest','pool'][u.breakCount%3],'pool','rest','coffee'];
+      const kinds=['coffee','rest'];
       const kind=kinds.find(k=>!Object.values(units).some(x=>x.leisure?.kind===k));
       if(kind&&startLeisure(u,kind)){u.lastBreakAt=t;u.breakCount++;count++;}
       if(active+count>=2)break;
@@ -404,7 +410,7 @@ export function createOffice(opts) {
     if(u.phase==='walking')return u.destination==='meeting'?'前往会议室':'返回工位';
     if(u.phase==='sitting')return '入座中';
     const st=u.state||{mode:'idle'};
-    return u.destination==='meeting' ? (state.scene_preview?'会议室预览':(meetingSpeaking(u)?'正在汇报 / 讨论':(['paused','offline'].includes(st.mode)?st.label:'参会 · 等待发言'))) : (STATUS_TEXT[st.mode] || st.label);
+    return u.destination==='meeting' ? (state.scene_preview&&!state.organization?.active?'会议室预览':(meetingSpeaking(u)?'正在汇报 / 讨论':(meetingState.paused?'会议暂停':(['paused','offline'].includes(st.mode)?st.label:'参会 · 等待发言')))) : (STATUS_TEXT[st.mode] || st.label);
   }
   function applyState() {
     if (!built) return;
@@ -416,8 +422,8 @@ export function createOffice(opts) {
       const wasIdle = u.state && u.state.mode === 'idle';
       u.state = st;
       if(u.leisure&&!eligibleForLeisure(st.mode,isMeeting(),sceneConfig.reducedMotion||sceneConfig.enableLeisure===false))routeToSeat(u,isMeeting()?'meeting':'office');
-      u.label.className = 'ws-label ' + st.mode + (selected === r.id ? ' selected' : '');
-      u.label.querySelector('b').textContent = r.name;
+      u.label.className = 'ws-label ' + st.mode + (selected === r.id ? ' selected' : '') + (meetingSpeaking(u)?' meeting-speaking':'');
+      u.label.querySelector('b').textContent = (r.display_name||r.name).replace(/[（(].*?[）)]/g,'').replace(/^待董事长指定人选.*$/,'人事规则专员');
       u.label.querySelector('span').textContent = employeeCaption(u);
       u.label.style.setProperty('--ws', STATUS_COLOR[st.mode] || '#54708a');
       drawScreen(u, st);
@@ -597,7 +603,8 @@ export function createOffice(opts) {
     if(t>noticeUntil)canvas.dataset.leisureNotice="";
     if(built&&t>nextWalkAt){scheduleLeisure(t);nextWalkAt=t+7;}
     coffeeCup.visible=false;
-    billiards.update(t,!sceneConfig.reducedMotion&&Object.values(units).some(u=>u.phase==='leisure'&&u.leisure?.kind==='pool'));
+    const poolPlayers=Object.values(units).filter(u=>u.phase==='leisure'&&u.leisure?.kind==='pool').sort((a,b)=>a.leisure.slot-b.leisure.slot);
+    billiards.update(t,!sceneConfig.reducedMotion&&poolPlayers.length===2,poolPlayers.map(u=>u.role.name));
 
 
     for (const id in units) {
@@ -613,9 +620,9 @@ export function createOffice(opts) {
       if(moved)continue;
       if(u.leisure&&u.phase==='leisure'){
         u.leisure.elapsed+=dt;
-        if(u.leisure.elapsed>LEISURE_SPOTS[u.leisure.kind].duration){routeToSeat(u,'office');continue;}
+        if((u.leisure.kind==='pool'?billiards.elapsed:u.leisure.elapsed)>LEISURE_SPOTS[u.leisure.kind].duration||u.leisure.elapsed>100){routeToSeat(u,'office');continue;}
         p.position.y=u.leisure.kind==='rest'?u.home.y+.04:0;
-        poseHumanLeisure(u,u.leisure.kind==='pool'?billiards.elapsed:t,u.leisure.kind);
+        if(u.leisure.kind==='pool'&&(poolPlayers.length!==2||billiards.turn!==u.leisure.slot)){restoreRig(u);}else poseHumanLeisure(u,u.leisure.kind==='pool'?billiards.elapsed:t,u.leisure.kind);
         if(u.leisure.kind==='coffee'){p.updateMatrixWorld(true);bone(p,'RightHand').getWorldPosition(coffeeCup.position);coffeeCup.position.y-=.025;coffeeCup.visible=true;}continue;
       }
       if(sceneConfig.reducedMotion)continue;
@@ -688,7 +695,7 @@ export function createOffice(opts) {
       const y=(-(behind?-_v.y:_v.y)*.5+.5)*h;
       candidates.push({id:u.role.id,x,y,z:_v.z,behind,width:u.label.offsetWidth,height:u.label.offsetHeight});
     }
-    const placements=layoutOfficeLabels(candidates,{width:w,height:h},{alwaysVisible:true,reservedRects:opts.labelObstacles?.()||[]});
+    const placements=layoutOfficeLabels(candidates,{width:w,height:h},{alwaysVisible:true,reservedRects:[...(opts.labelObstacles?.()||[]),...(meetingPanel.rect()?[meetingPanel.rect()]:[]),...(campus.brandRect?.()?[campus.brandRect()]:[])]});
     labelLayer.dataset.view=sceneView;
     const roster=placements[0]?.roster;
     labelLayer.dataset.mode=roster?'roster':'heads';
@@ -737,6 +744,7 @@ export function createOffice(opts) {
         newHost.querySelectorAll('canvas').forEach(c => c.remove());
         newHost.appendChild(canvas);
         host = newHost;
+        meetingPanel.attach(host);
         ro.disconnect(); ro.observe(host);
       }
       if (newLabels && newLabels !== labelLayer) {
@@ -747,15 +755,17 @@ export function createOffice(opts) {
     },
     update(next) {
       state = next;
+      meetingPanel.update(state);
+      meetingState=meetingPresentation(state);
       const resolved=resolveSceneConfig(state);
-      if(JSON.stringify(resolved)!==JSON.stringify(sceneConfig)){sceneConfig=resolved;campus.dispose();campus=createCampus(scene,sceneConfig);resize();}
+      if(JSON.stringify(resolved)!==JSON.stringify(sceneConfig)){sceneConfig=resolved;campus.dispose();campus=createCampus(scene,sceneConfig,{host,renderer});resize();}
       applyState();
     },
     select(id) { selected = id; applyState();if(detailView)focusEmployee(); },
     resize,
     configure() {
       sceneConfig = resolveSceneConfig(state);
-      campus.dispose(); campus = createCampus(scene, sceneConfig);
+      campus.dispose(); campus = createCampus(scene, sceneConfig,{host,renderer});
       renderer.setPixelRatio(Math.min(devicePixelRatio, sceneConfig.quality === 'low' ? 1 : sceneConfig.quality === 'high' ? 2 : 1.25));
       renderer.shadowMap.enabled = sceneConfig.quality !== 'low';
       const size=sceneConfig.quality==='high'?2048:1024;
@@ -772,13 +782,14 @@ export function createOffice(opts) {
       }
       sceneView=id;
       detailView=id==='detail';if(detailView){focusEmployee();return;}
-      const views = { leisure:[[9.1,2.1,11.3],[6.8,1.05,8.3]], interior:[[8.6,2.05,11.8],[-1.1,1.15,-.6]], overview:[[16,19,25],[0,0,2.5]], office:[[4.1,1.75,-4.2],[0,1,1]], detail:[[2.1,1.9,-2.8],[0,1,-.35]], meeting:[[6.2,2.15,11.7],[0,1.1,7.3]], lab:[[9.3,1.85,4.5],[7.2,1.2,-2]], reception:[[-4.8,1.7,11.8],[-7.2,1,7]], pantry:[[-8.7,1.75,-3.5],[-6.2,1.4,-6.65]] };
+      const views = { brand:[[1,2.05,.8],[1,1.95,-7]], leisure:[[9.1,2.1,11.3],[6.8,1.05,8.3]], interior:[[8.6,2.05,11.8],[-1.1,1.15,-.6]], overview:[[16,19,25],[0,0,2.5]], office:[[4.1,1.75,-4.2],[0,1,1]], detail:[[2.1,1.9,-2.8],[0,1,-.35]], meeting:[[6.2,2.15,11.7],[0,1.1,7.3]], lab:[[9.3,1.85,4.5],[7.2,1.2,-2]], reception:[[-4.8,1.7,11.8],[-7.2,1,7]], pantry:[[-8.7,1.75,-3.5],[-6.2,1.4,-6.65]] };
       const v=views[id] || views.overview; camera.position.set(...v[0]); controls.target.set(...v[1]);controls.update();resize();
     },
     /* 让指定岗位立刻起身走一圈，供验收与演示 */
     walk(id) { const u = units[id]; if (u) routeToSeat(u,u.destination==='meeting'?'office':'meeting'); },
     diagnostics() {scene.updateMatrixWorld(true);return {built,selected,detailView,camera:{position:camera.position.toArray(),target:controls.target.toArray()},meeting:conferenceMode,preview:Boolean(state.scene_preview),drawCalls:renderer.info.render.calls,triangles:renderer.info.render.triangles,memory:{...renderer.info.memory},units:Object.values(units).map(u=>({id:u.role.id,character:u.person.userData.character,humanAvatar:Boolean(u.person.userData.humanAvatar),phase:u.phase,leisure:u.leisure?.kind||null,destination:u.destination,speaking:meetingSpeaking(u),yaw:u.person.rotation.y,forward:[Math.sin(u.person.rotation.y),0,Math.cos(u.person.rotation.y)],position:u.person.getWorldPosition(new THREE.Vector3()).toArray(),desk:u.group.position.toArray(),chair:u.meetingChair.position.toArray(),bones:Object.fromEntries(['Hips','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftHand','RightHand','Head'].map(n=>[n,bone(u.person,n)?.getWorldPosition(new THREE.Vector3()).toArray()]))}))};},
     dispose() {
+      meetingPanel.dispose();
       disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();

@@ -1,9 +1,10 @@
 import * as THREE from './vendor/three.module.js';
 import {createArchitecturalMaterials} from './architectural-materials.js';
 import {createPantry,createPlant} from './realistic-props.js';
+import {createBrandWall} from './brand-wall.js';
 
 // Authored, local-only environment. Display objects are illustrative, not product claims.
-export function createCampus(scene, config) {
+export function createCampus(scene, config, display={}) {
   const root = new THREE.Group(); root.name = 'enterprise-campus'; scene.add(root);
   const theme = config.template || 'materials-tech';
   const accent = new THREE.Color(config.accent || '#16a6a1');
@@ -30,12 +31,7 @@ export function createCampus(scene, config) {
   box(0,.025,7.3,8.8,.024,7.4,kit.rug);
   box(7.3,.014,-.8,4.1,.018,11,materials.stone);
   // Brand wall with a deliberate inset, slat rhythm and company name.
-  box(1,1.65,-7.25,6.8,2.25,.12,materials.white);
-  box(1,2.77,-7.14,6.8,.025,.08,materials.wood);
-  const twoLines=Boolean(config.companySecondaryName);
-  text(config.companyName || 'AI TEAM OFFICE',1,twoLines?2.27:2.18,-7.11,5.8,.48);
-  if(twoLines)text(config.companySecondaryName,1,1.83,-7.11,4.8,.4);
-  text(theme==='materials-tech'?'新材料 · 研发 · 产业协同':theme==='creative'?'创意 · 内容 · 品牌协作':'企业协作 · 交付 · 决策',1,twoLines?1.35:1.48,-7.1,5,.34);
+  const brand=createBrandWall(root,config,display);
   for(let i=0;i<10;i++)box(-9+i*.3,1.5,-7.2,.075,2.7,.12,materials.wood);
   const departmentLabels=[];
   departmentLabels.push(text('团队工作区',-1, .045,-4.7,3,.42,true));
@@ -112,6 +108,6 @@ export function createCampus(scene, config) {
   for(const o of [...root.children])if(o.isMesh && o.geometry===geo){if(!batches.has(o.material))batches.set(o.material,[]);batches.get(o.material).push(o);}
   for(const [material,items] of batches){const batch=new THREE.InstancedMesh(geo,material,items.length);items.forEach((o,i)=>{o.updateMatrix();batch.setMatrixAt(i,o.matrix);root.remove(o);});batch.instanceMatrix.needsUpdate=true;batch.castShadow=material!==materials.glass;batch.receiveShadow=true;root.add(batch);}
   departmentLabels.forEach(o=>o.visible=config.showDepartments!==false);
-  function dispose(){root.traverse(o=>{o.geometry?.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});root.removeFromParent();}
-  return {root,dispose,update(camera){ceiling.visible=camera.position.y<3.35;departmentLabels.forEach(o=>o.visible=config.showDepartments!==false&&camera.position.y>5);}};
+  function dispose(){brand.dispose();root.traverse(o=>{o.geometry?.dispose();if(o.material){for(const m of Array.isArray(o.material)?o.material:[o.material]){m.map?.dispose();m.dispose();}}});root.removeFromParent();}
+  return {root,dispose,brandRect:()=>brand.reservedRect(),update(camera){brand.update(camera);ceiling.visible=camera.position.y<3.35;departmentLabels.forEach(o=>o.visible=config.showDepartments!==false&&camera.position.y>5);}};
 }

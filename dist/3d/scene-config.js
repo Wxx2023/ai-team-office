@@ -32,6 +32,7 @@ function defaults(state) {
 }
 export function resolveSceneConfig(state={}) {
   const config={...defaults(state),...stored(state)};
+  if(state.company?.profile_id){config.companyName=state.company.company_name;config.companySecondaryName=state.company.company_secondary_name||'';}
   // Migrate the old wall wording while preserving unrelated enterprise/custom names.
   if(config.companyName==='乐清钧御新材料科技有限责任公司')config.companyName='乐清钧御新材料科技有限公司';
   return normalizeSceneConfig(config);
@@ -43,5 +44,5 @@ export function saveSceneConfig(state={},patch={}) {
   // A failed browser write must not be reported by the UI as a successful save.
   if(!globalThis.localStorage) throw new Error('当前浏览器无法保存场景偏好');
   globalThis.localStorage.setItem(key(state),JSON.stringify(config));
-  return config;
+  return resolveSceneConfig(state);
 }

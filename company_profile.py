@@ -219,7 +219,7 @@ def configure(c, app, payload):
         raise ValueError('公司设置必须为对象')
     if payload.get('action') == 'confirm_restore':
         return confirm_restore(c, app, payload)
-    allowed = {'action', 'profile_id', 'company_name', 'industry', 'admin_name', 'source_root', 'library_root'}
+    allowed = {'action', 'profile_id', 'company_name', 'industry', 'admin_name', 'source_root', 'library_root', 'company_secondary_name'}
     if set(payload) - allowed:
         raise ValueError('公司设置包含不支持的字段')
     profile = _profile(c)
@@ -229,6 +229,11 @@ def configure(c, app, payload):
         raise ValueError('公司实例编号不匹配，请刷新后重试')
     metadata = {key: _text(payload, key, limit) for key, limit in (
         ('company_name', 100), ('industry', 80), ('admin_name', 80))}
+    if 'company_secondary_name' in payload:
+        secondary = payload['company_secondary_name']
+        if not isinstance(secondary,str) or len(secondary)>100 or any(ord(ch)<32 for ch in secondary):
+            raise ValueError('企业副名称须为100字以内文本')
+        metadata['company_secondary_name']=secondary.strip()
     action = payload.get('action', 'initialize')
     if profile['status'] in ('legacy', 'ready'):
         if action != 'metadata':

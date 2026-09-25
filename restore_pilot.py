@@ -17,6 +17,7 @@ import uuid
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+import inbox_backup
 
 from company_profile import AUTOMATION_KEYS
 from portability import APP_VERSION, check_compatibility, verify_files, strip_instance_credentials
@@ -56,6 +57,8 @@ def _path(value, label):
 
 
 def _limit(name):
+    if name.startswith('inbox/'):
+        return inbox_backup.MAX_ATTACHMENT
     if name.endswith('.sqlite3'):
         return MAX_DATABASE
     if name.startswith('deliverables/'):
@@ -72,7 +75,8 @@ def _entries(archive):
         name = item.filename
         # Strict allowlist also rejects drive paths, ADS, backslashes and nesting.
         allowed = name in ROOT_FILES or bool(re.fullmatch(r'deliverables/[^/\\:.\x00-\x1f][^/\\:\x00-\x1f]*\.md', name)) \
-            or bool(re.fullmatch(r'portable/(?:[a-z][a-z0-9_]*\.(?:json|csv)|README\.txt)', name))
+            or bool(re.fullmatch(r'portable/(?:[a-z][a-z0-9_]*\.(?:json|csv)|README\.txt)', name)) \
+            or bool(re.fullmatch(inbox_backup.ATTACHMENT_NAME, name))
         leaf = name.split('/')[-1]
         if not allowed or '..' in name.split('/') or leaf.endswith((' ', '.')) or item.is_dir():
             raise RestoreError('备份包含不允许的路径或文件')
@@ -255,6 +259,10 @@ def restore(archive_path, target_data, *, source_root=None, library_root=None, c
         for name in EXPECTED:
             if (staging / name).exists():
                 _check_db(staging / name)
+        try:
+            attachments = inbox_backup.relocate(staging, target, complete=compatibility['format_version'] >= 3)
+        except ValueError as exc:
+            raise RestoreError(str(exc)) from None
         profile = _prepare_database(staging, target, code, source_root, library_root)
         for name in EXPECTED:
             if (staging / name).exists():
@@ -272,6 +280,7 @@ def restore(archive_path, target_data, *, source_root=None, library_root=None, c
                     company_name=profile.get('company_name', ''), restore_pending=True,
                     backup_format=compatibility['format_version'], legacy_integrity_unverified=compatibility['legacy_unverified'],
                     automation_enabled=False, credentials_restored=False,
+                    uploaded_attachments=attachments,
                     source_root=profile['source_root'], library_root=profile['library_root'],
                     next_step='单独启动此 DATA 后核对资料路径并确认恢复；重新配置密钥，最后按需开启运行。')
     except (zipfile.BadZipFile, zipfile.LargeZipFile, OSError, sqlite3.Error, RuntimeError) as exc:

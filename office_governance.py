@@ -24,6 +24,8 @@ def init(c):
     CREATE TABLE IF NOT EXISTS task_source_policies(task_id TEXT,policy_hash TEXT,policy TEXT,
       PRIMARY KEY(task_id,policy_hash));
     ''')
+    if 'resume_at' not in {r[1] for r in c.execute('PRAGMA table_info(decision_notes)')}:
+        c.execute('ALTER TABLE decision_notes ADD COLUMN resume_at TEXT')
 
 
 def save_task_policy(c, task_id, policy):
@@ -185,7 +187,8 @@ def proposal(c, app, task, a):
     kind = a.get('kind')
     if kind not in ('external_message', 'quote', 'contract', 'hiring', 'payment', 'internal'):
         raise ValueError('不支持的动作类型')
-    previous = c.execute("SELECT id FROM approvals WHERE kind=? AND title=? AND detail=? AND status='pending' ORDER BY created_at DESC LIMIT 1", (kind, title, detail)).fetchone()
+    clean = lambda value: re.sub(r'\s+', ' ', value).strip()
+    previous = next((row for row in c.execute("SELECT id,title,detail FROM approvals WHERE kind=? AND status='pending' ORDER BY created_at DESC", (kind,)) if clean(row['title']) == clean(title) and clean(row['detail']) == clean(detail)), None)
     ident = previous['id'] if previous else app.uid()
     if not previous:
         c.execute('INSERT INTO approvals VALUES(?,?,?,?,?,?,?,NULL)',
@@ -215,12 +218,14 @@ def approval_hash(c, approval):
 
 def decisions(c, app):
     groups = {}
-    rows = c.execute("SELECT a.*,t.role,t.status AS task_status FROM approvals a LEFT JOIN tasks t ON t.id=a.task_id WHERE a.status='pending' ORDER BY a.created_at DESC,a.id").fetchall()
+    rows = c.execute("SELECT a.*,t.role,t.kind AS task_kind,t.source AS task_source,t.status AS task_status FROM approvals a LEFT JOIN tasks t ON t.id=a.task_id WHERE a.status='pending' ORDER BY a.created_at DESC,a.id").fetchall()
     for raw in rows:
         a = dict(raw)
         key = _hash([a['kind'], _title(a['title'])])[:20]
         g = groups.setdefault(key, {'id': key, 'title': a['title'], 'kind': a['kind'],
             'category': category(a), 'items': [], 'updated_at': a['created_at']})
+        origins = c.execute('SELECT kind,source FROM tasks WHERE id=? OR id IN (SELECT task_id FROM approval_sources WHERE approval_id=?)',(a['task_id'],a['id'])).fetchall()
+        a['learning_only'] = a['kind'] == 'internal' and bool(origins) and all(r['kind'] in ('study','study_review') or r['source'] in ('公司自主学习','员工互评') for r in origins)
         a['sources'] = [dict(r) for r in c.execute('SELECT task_id,created_at FROM approval_sources WHERE approval_id=?', (a['id'],))]
         a['approval_hash'] = approval_hash(c, a)
         if a['kind'] == 'internal':
@@ -235,6 +240,8 @@ def decisions(c, app):
         g['items'].append(a)
     out = []
     for g in groups.values():
+        g['learning_only'] = all(a['learning_only'] for a in g['items'])
+        g['age_days'] = max(0, int((_recent(app.now()) - _recent(g['updated_at'])) / 86400)) if _recent(g['updated_at']) else 0
         g['count'] = len(g['items'])
         g['has_differences'] = len({a['detail'] for a in g['items']}) > 1
         g['category'] = min((category(a) for a in g['items']), key={'decision': 0, 'information': 1, 'notice': 2}.get)
@@ -256,10 +263,10 @@ def decisions(c, app):
                          '阅读变化，必要时补充说明' if g['recommended_category'] == 'notice' else '核对当前来源的具体方案后决定')
         note = c.execute('SELECT * FROM decision_notes WHERE group_id=? ORDER BY id DESC LIMIT 1', (g['id'],)).fetchone()
         g['note'] = dict(note) if note else None
-        g['deferred'] = bool(note and note['action'] in ('defer', 'acknowledge') and note['content_hash'] == g['content_hash'])
+        g['deferred'] = bool(note and note['action'] in ('defer', 'acknowledge') and note['content_hash'] == g['content_hash'] and (not note['resume_at'] or _recent(note['resume_at']) > _recent(app.now())))
         out.append(g)
     order = {'payment': 0, 'contract': 1, 'quote': 2, 'hiring': 3, 'ai_staffing': 4}
-    out.sort(key=lambda g: (g['deferred'], g['category'] != 'decision', order.get(g['kind'], 5), -g['count']))
+    out.sort(key=lambda g: (g['deferred'], g['learning_only'], not g['source_current'], g['category'] != 'decision', order.get(g['kind'], 5), -_recent(g['current_updated_at'] or g['updated_at'])))
     # The exact groups, hashes, source revisions and actions above remain
     # unchanged. Topic groups are a second navigation layer, not bulk approval.
     ranked = sorted((g for g in out if not g['deferred']), key=lambda g:
@@ -312,8 +319,16 @@ def decide(c, app, b):
     if action not in ('defer', 'acknowledge', 'reopen'):
         raise ValueError('此入口只整理审阅顺序；批准请使用具体方案入口')
     note = str(b.get('note') or '')[:2000]
-    c.execute('INSERT INTO decision_notes(group_id,action,note,content_hash,actor,created_at) VALUES(?,?,?,?,?,?)',
-              (group['id'], action, note, group['content_hash'], _actor(app), app.now()))
+    resume_at = b.get('resume_at')
+    if resume_at is not None:
+        try:
+            parsed = datetime.fromisoformat(resume_at)
+            if action != 'defer' or parsed.utcoffset() is None or not 0 < parsed.timestamp() - _recent(app.now()) <= 366*86400:
+                raise ValueError()
+        except (TypeError, ValueError):
+            raise ValueError('暂缓时间须为未来一年内的明确时区时间') from None
+    c.execute('INSERT INTO decision_notes(group_id,action,note,content_hash,actor,created_at,resume_at) VALUES(?,?,?,?,?,?,?)',
+              (group['id'], action, note, group['content_hash'], _actor(app), app.now(),resume_at))
     app.event(c, None, 'chief', 'decision_triage', '审阅整理：' + group['title'] + ' / ' + action)
     return {'ok': True, 'external_action_executed': False}
 
@@ -504,11 +519,11 @@ def select_next(c, app, cfg):
     if type(limit) is not int or limit < 0 or type(reserve) is not int or reserve < 0:
         raise ValueError('每日启动额度与业务预留必须为非负整数')
     total = c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?", (app.now()[:10] + '%',)).fetchone()[0]
-    if total >= limit:
+    if limit > 0 and total >= limit:
         return None
     reserve = min(reserve, limit)
     background_used = counts['learning'] + counts['meeting']
-    eligible = [r for r in rows if lane(r) == 'business' or background_used < max(0, limit-reserve)]
+    eligible = [r for r in rows if limit == 0 or lane(r) == 'business' or background_used < max(0, limit-reserve)]
     # Fair background lanes; urgent/direct business cannot be starved by a daily meeting.
     eligible.sort(key=lambda r: (0 if lane(r) == 'business' else 1,
         {'high': 0, 'normal': 1, 'low': 2}.get(r.get('priority'), 1),

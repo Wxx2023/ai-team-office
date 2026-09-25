@@ -14,13 +14,13 @@ VERSION=APP_VERSION
 MODULES=('server.py','launch.py','model_router.py','company_profile.py','secret_store.py',
  'usage_metering.py','restore_pilot.py','company_library.py','company_innovation.py',
  'industry_knowledge.py','office_operations.py','office_org.py','team_learning.py','lesson_review.py',
- 'portability.py','preflight.py','upgrade_pilot.py')
+ 'portability.py','inbox_backup.py','preflight.py','upgrade_pilot.py')
 WEB=('index.html','app.js','style.css','operations.js','operations.css','pilot.js','favicon.svg')
 # Explicit integration allowlist. Referenced missing files fail the release; no glob
 # can accidentally copy local data, secrets, ad-hoc scripts or test fixtures.
-INTEGRATION_MODULES=('office_governance.py','model_policy.py','delivery_quality.py','office_connectors.py','office_access.py','work_quality.py')
-INTEGRATION_WEB=('governance.js','governance.css','access.js')
-SCENE=('billiard-room.js','leisure-routes.js','architectural-materials.js','realistic-props.js','campus.js','fullscreen.js','human-rig.js','office3d.js','label-layout.js','scene-config.js',
+INTEGRATION_MODULES=('office_organizer.py','jev_router.py','office_governance.py','model_policy.py','delivery_quality.py','office_connectors.py','office_access.py','work_quality.py')
+INTEGRATION_WEB=('organizer.html','organizer.js','organizer.css','jev.js','governance.js','governance.css','access.js','boss.js','boss.css','commercial-guide.html')
+SCENE=('meeting-panel.js','meeting-panel.css','brand-wall.js','billiard-room.js','leisure-routes.js','architectural-materials.js','realistic-props.js','campus.js','fullscreen.js','human-rig.js','office3d.js','label-layout.js','scene-config.js',
        'scene-controls.css','scene-controls.js','static-furniture.js')
 VENDOR=('three.module.js','OrbitControls.js','GLTFLoader.js','SkeletonUtils.js','BufferGeometryUtils.js',
         'LICENSE-threejs.txt','LICENSE-fflate.txt')
@@ -98,15 +98,18 @@ def build(destination, *, office_3d=True):
  files={name:(ROOT/name).read_bytes() for name in MODULES}
  files.update({'dist/'+name:(ROOT/'dist'/name).read_bytes() for name in WEB})
  for name in INTEGRATION_MODULES:
-  if (ROOT/name).is_file():files[name]=(ROOT/name).read_bytes()
+  files[name]=(ROOT/name).read_bytes()
  for name in INTEGRATION_WEB:
-  if (ROOT/'dist'/name).is_file():files['dist/'+name]=(ROOT/'dist'/name).read_bytes()
+  files['dist/'+name]=(ROOT/'dist'/name).read_bytes()
  if office_3d:files.update(scene_files())
+ files['library_ocr.ps1']=(ROOT/'library_ocr.ps1').read_bytes()
  files['THIRD_PARTY_NOTICES.md']=(ROOT/'THIRD_PARTY_NOTICES.md').read_bytes()
  for name in ('ACCESS.md','MODEL_POLICY.md','CONNECTORS.md','evaluate_offline.py','model_eval_cases.json'):
   files[name]=(ROOT/name).read_bytes()
- for name in ('试点安装与恢复说明.md','试点验收表.md','产品审计修复验收.md'):
+ for name in ('开始使用.html','版本更新说明.md','试点安装与恢复说明.md','试点验收表.md','老板模式试用与交付.md','企业老板试用记录模板.csv','30天试点方案.md','试点范围确认单.md'):
   files[name]=(ROOT/'商业化交付'/name).read_bytes()
+ for name in ('使用方法.md','工厂-客户沟通.md','工厂-项目记录.md','营销-客户沟通.md','营销-项目记录.md'):
+  files['演示样例/'+name]=(ROOT/'商业化交付/演示样例'/name).read_bytes()
  if office_3d:files['三维办公室使用说明.md']=(ROOT/'商业化交付/三维办公室使用说明.md').read_bytes()
  files['edition.json']=json.dumps({'version':VERSION,'office_3d':office_3d,'delivery':'single_company_pilot'},ensure_ascii=False,indent=2).encode()
  files['requirements.txt']=b'openpyxl==3.1.5\npypdfium2==5.13.0\n'

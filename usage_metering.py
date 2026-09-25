@@ -295,6 +295,7 @@ def snapshot(c, app):
     tomorrow = str(today + timedelta(days=1))
     return {'config': config(c), 'today': _summary(c, str(today), tomorrow),
             'last_30_days': _summary(c, str(today - timedelta(days=29)), tomorrow),
+            'this_month': _summary(c, str(today.replace(day=1)), tomorrow),
             'prices': [dict(r) for r in c.execute('SELECT * FROM usage_prices ORDER BY created_at DESC,rowid DESC LIMIT 100')],
             'recent_attempts': [dict(r) for r in c.execute('SELECT * FROM usage_attempts ORDER BY attempt_id DESC LIMIT 100')],
             'task_summaries': task_summaries(c),

@@ -17,9 +17,11 @@ import industry_knowledge as knowledge
 import office_operations as operations
 import company_profile
 import secret_store
+import jev_router
 import usage_metering
 import office_governance as governance
 import model_policy
+import office_organizer as organizer
 import work_quality
 import portability
 import office_connectors as connectors
@@ -32,7 +34,7 @@ DATA.mkdir(parents=True,exist_ok=True)
 DB=DATA/'office.sqlite3'
 TZ=timezone(timedelta(hours=8))
 PORT=int(os.environ.get('AI_OFFICE_PORT','8765'))
-VERSION='0.3.0-pilot.1'
+VERSION=portability.APP_VERSION
 EDITION=json.loads((ROOT/'edition.json').read_text('utf-8')) if (ROOT/'edition.json').exists() else {'office_3d':True}
 MIME_TYPES={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.svg':'image/svg+xml','.json':'application/json; charset=utf-8','.glb':'model/gltf-binary','.png':'image/png','.jpg':'image/jpeg','.jpeg':'image/jpeg','.webp':'image/webp','.woff2':'font/woff2'}
 TOKEN=secrets.token_urlsafe(32)
@@ -287,7 +289,7 @@ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,body TEXT NOT NULL,created_
   refresh_roles(c)
   for k,v in [('library_enabled',False),('library_root',library.DEFAULT_ROOT),('innovation_enabled',False),('innovation_time','10:00'),('innovation_last_date',''),('innovation_cursor',0)]:c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(k,json.dumps(v)))
   c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',('peer_learning','true'))
-  for k,v in [('enabled',True),('watch_sources',True),('daily_limit',30),('source_fingerprint',''),('auto_retry',1),('keep_runs_days',30),('watch_version',0),('briefing_enabled',True),('briefing_time','08:30'),('briefing_last_date',''),('briefing_task_id',''),('briefing_blocked_date',''),('provider','deepseek'),('deepseek_model','deepseek-flash'),('deepseek_api_key',''),('deepseek_base_url','https://api.deepseek.com'),('deepseek_max_tokens',16000)]:c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(k,json.dumps(v)))
+  for k,v in [('enabled',True),('watch_sources',True),('daily_limit',30),('source_fingerprint',''),('auto_retry',1),('keep_runs_days',30),('watch_version',0),('briefing_enabled',True),('briefing_time','08:30'),('briefing_last_date',''),('briefing_task_id',''),('briefing_blocked_date',''),('provider','deepseek'),('deepseek_model','deepseek-v4-pro'),('deepseek_api_key',''),('deepseek_base_url','https://api.deepseek.com'),('deepseek_max_tokens',16000)]:c.execute('INSERT OR IGNORE INTO settings VALUES(?,?)',(k,json.dumps(v)))
   c.execute("UPDATE tasks SET status='failed',error='上次运行被中断，请重试；未自动重复执行。',updated_at=? WHERE status='running'",(now(),))
   company_profile.init(c,__import__(__name__))
   SOURCE=company_profile.source_root(c,__import__(__name__))
@@ -297,6 +299,7 @@ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,body TEXT NOT NULL,created_
 def settings():
  with connect() as c:cfg={r['key']:json.loads(r['value']) for r in c.execute('SELECT * FROM settings')}
  cfg['deepseek_api_key']=secret_store.load(DATA,'deepseek_api_key')
+ cfg['typesafe_api_key']=secret_store.load(DATA,'typesafe_api_key')
  return cfg
 SECRET_KEYS=secret_store.SECRET_KEYS
 def public_settings(src=None):
@@ -308,7 +311,7 @@ def public_settings(src=None):
 def model_state():
  """当前模型后端：用于界面显示与运行记录。密钥只回报是否已配置。"""
  cfg=settings();provider=str(cfg.get('provider') or 'deepseek')
- model=str(cfg.get('deepseek_model') or 'deepseek-flash')
+ model=str(cfg.get('deepseek_model') or 'deepseek-v4-pro')
  return {'provider':provider,'deepseek_model':model,'deepseek_models':['deepseek-flash','deepseek-v4-pro'],
   'deepseek_base_url':cfg.get('deepseek_base_url') or 'https://api.deepseek.com',
   'deepseek_max_tokens':cfg.get('deepseek_max_tokens') or 8000,
@@ -541,7 +544,7 @@ class Engine:
   """直接调用 DeepSeek OpenAI 兼容接口。本机服务因此会主动访问外网。"""
   key=str(cfg.get('deepseek_api_key') or '').strip()
   if not key:raise RuntimeError('尚未配置 DeepSeek API 密钥。请在“AI团队 → 模型设置”中填写后重试。')
-  model=str(cfg.get('deepseek_model') or 'deepseek-flash').strip()
+  model=str(cfg.get('deepseek_model') or 'deepseek-v4-pro').strip()
   base=str(cfg.get('deepseek_base_url') or 'https://api.deepseek.com').strip().rstrip('/')
   if not re.match(r'^https?://',base):raise RuntimeError('DeepSeek 接口地址无效，应以 http:// 或 https:// 开头。')
   try:max_tokens=int(cfg.get('deepseek_max_tokens') or 8000)
@@ -643,6 +646,10 @@ class Engine:
    with connect() as c:children=[dict(r) for r in c.execute('SELECT id,role,title,status,result,error FROM tasks WHERE parent_id=?',(t['id'],))]
    additional_sources.extend({'id':row['id'],'kind':'child_task'} for row in children)
    extra+='\n各岗位真实交付：'+json.dumps(children,ensure_ascii=False)+'\n汇总为一份董事长可用的交付，明确失败与待补项，不再派任务。'
+  if not public_only:
+   with connect() as c:
+    pending_titles=[r[0] for r in c.execute("SELECT a.title FROM approvals a JOIN tasks t ON t.id=a.task_id WHERE a.status='pending' AND t.role=? ORDER BY a.created_at DESC LIMIT 20",(t['role'],))]
+   if pending_titles:extra+='\n本岗位已有以下待审事项。没有新的事实、不同决策内容或版本变化，不再重复请求审批；在报告中引用原议题即可：'+json.dumps(pending_titles,ensure_ascii=False)
   can_consult=bool(cfg.get('peer_learning',True) and t['kind']=='work' and not peer_replies)
   with connect() as c:
    assignment=None if public_only else c.execute('SELECT priority,due_at,deliverable,acceptance FROM operation_items WHERE task_id=?',(t['id'],)).fetchone()
@@ -796,7 +803,7 @@ class Engine:
        c.execute("UPDATE tasks SET status='queued',kind='summary',updated_at=? WHERE id=?",(now(),p['id']))
        event(c,p['id'],'chief','handoff','各岗位本轮已返回，幕僚长接手汇总。')
      runs=c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(datetime.now(TZ).strftime('%Y-%m-%d')+'%',)).fetchone()[0]
-     if runs>=cfg['daily_limit']:t=None
+     if cfg['daily_limit']>0 and runs>=cfg['daily_limit']:t=None
      elif time.time()<self.blocked_until:t=None
      else:
       t=governance.select_next(c,__import__(__name__),cfg)
@@ -876,6 +883,7 @@ def snapshot():
  with LOCK:data=source_data()
  with connect() as c:
   data.update(tasks=[task_dict(r) for r in c.execute('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 300')],events=[dict(r) for r in c.execute('SELECT * FROM events ORDER BY id DESC LIMIT 100')],approvals=[dict(r) for r in c.execute('SELECT * FROM approvals ORDER BY created_at DESC')])
+  data['organizer']=organizer.snapshot(c)
   data['board_notes']=[dict(r) for r in c.execute('SELECT * FROM notes ORDER BY created_at DESC LIMIT 50')]
   data['collaboration']=learning.snapshot(c)
   data['calls_today']=c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(now()[:10]+'%',)).fetchone()[0]
@@ -889,7 +897,7 @@ def snapshot():
   data['access']=access.snapshot(c)
   data['company']=company_profile.public(c,__import__(__name__))
   data['usage']=usage_metering.snapshot(c,__import__(__name__))
-  data['product']={'version':VERSION,'edition':'单企业本机试点版','office_3d':EDITION.get('office_3d',True)}
+  data['product']={'version':VERSION,'boss_experience':True,'edition':'单企业本机试点版','office_3d':EDITION.get('office_3d',True)}
   data['credentials']=secret_store.status(DATA)
   data['model_router']=router.state(__import__(__name__))
   data['task_stats']={'total':c.execute('SELECT count(*) FROM tasks').fetchone()[0],'by_status':{r['status']:r['n'] for r in c.execute('SELECT status,count(*) AS n FROM tasks GROUP BY status')}}
@@ -900,7 +908,7 @@ def snapshot():
  data['library']=library.snapshot(DATA)
  data['routing']=router.state(__import__(__name__))
  data.update(roles=ROLES,settings=public_settings(),model=model_state(),schedule=schedule_state(),source_health=source_health(),deliverable_count=len(list(dest.glob('*.md'))) if dest.exists() else 0,engine={'started_at':ENGINE.started,'active_task':ENGINE.active,'health':ENGINE.health,'last_error':ENGINE.last_error,'mode':'本机运行 · 单队列协作','codex_installed':bool(find_codex()),'codex_path':find_codex(),'blocked_until':datetime.fromtimestamp(ENGINE.blocked_until,TZ).isoformat(timespec='seconds') if ENGINE.blocked_until>time.time() else None,'block_reason':ENGINE.block_reason},csrf=TOKEN,now=now())
- data['engine']['daily_limit_reached']=data['calls_today']>=data['settings']['daily_limit']
+ data['engine']['daily_limit_reached']=data['settings']['daily_limit']>0 and data['calls_today']>=data['settings']['daily_limit']
  return data
 
 def dir_bytes(path):
@@ -967,8 +975,8 @@ def build_export():
     w.writerow([r['id'],ROLEMAP.get(r['role'],{}).get('name',r['role']),r['title'],r['status'],r['source'],r['created_at'],r['updated_at'],summary])
   z.writestr('任务清单.csv','\ufeff'+out.getvalue())
   z.writestr('backup-manifest.json',json.dumps({'version':VERSION,'exported_at':now(),'credentials_included':False,'runs_included':False,'external_sources_included':False},ensure_ascii=False))
-  z.writestr('导出说明.txt','AI总裁办本机工作记录导出\n导出时间：'+now()+'\n内容：数据库快照、资料索引、成果原文、任务清单、版本清单。\n不含模型凭据、调用提示归档、外部原始资料文件。恢复后须重新配置密钥，原始资料另行备份并核对路径。\n本导出仍含公司业务与候选人资料，仅限企业内部保管。\n')
- return portability.enrich_backup(buf.getvalue(),app_version=VERSION)
+  z.writestr('导出说明.txt','AI总裁办本机工作记录导出\n导出时间：'+now()+'\n内容：数据库快照、资料索引、成果原文、任务清单、客户记录及上传的名片、头像和收件箱原文件、版本清单。\n不含模型凭据、调用提示归档、外部原始资料文件。恢复后须重新配置密钥，原始资料另行备份并核对路径。\n本导出仍含公司业务与候选人资料，仅限企业内部保管。\n')
+ return portability.enrich_backup(buf.getvalue(),app_version=VERSION,inbox_root=DATA/'inbox')
 
 class Handler(BaseHTTPRequestHandler):
  def log_message(self,*args):pass
@@ -1017,6 +1025,23 @@ class Handler(BaseHTTPRequestHandler):
     with connect() as c:c.execute('SELECT 1').fetchone()
    except Exception as e:detail='数据库不可用：'+str(e)[:120]
    return self.reply(200,{'ok':detail=='ok','service':'ai-office','version':VERSION,'instance_id':str(DATA.resolve()),'started_at':ENGINE.started,'database':detail,'codex_installed':bool(find_codex()),'codex_path':find_codex()})
+  if parsed.path=='/api/organizer':
+   with connect() as c:result=organizer.snapshot(c)
+   return self.reply(200,result)
+  if parsed.path=='/api/organizer/file':
+   ident=parse_qs(parsed.query).get('id',[''])[0]
+   with connect() as c:
+    organizer.init(c);row=c.execute('SELECT path FROM office_inbox WHERE id=?',(ident,)).fetchone()
+   if not row:return self.reply(404,{'error':'文件不存在'})
+   f=Path(row['path']).resolve()
+   if not f.is_relative_to((DATA/'inbox').resolve()) or not f.exists():return self.reply(404,{'error':'文件不可用'})
+   raw=f.read_bytes();typ='image/png' if raw.startswith(b'\x89PNG\r\n\x1a\n') else 'image/jpeg' if raw.startswith(b'\xff\xd8\xff') else 'image/webp' if raw[:4]==b'RIFF' and raw[8:12]==b'WEBP' else 'application/octet-stream'
+   self.send_response(200);self.headers_out(typ,len(raw),{'Content-Disposition':'attachment'} if typ=='application/octet-stream' else None);self.wfile.write(raw);return
+  if parsed.path=='/api/task':
+   ident=parse_qs(parsed.query).get('id',[''])[0]
+   with connect() as c:
+    row=c.execute('SELECT * FROM tasks WHERE id=?',(ident,)).fetchone()
+   return self.reply(200,task_dict(row)) if row else self.reply(404,{'error':'任务不存在'})
   if parsed.path=='/api/logs':return self.reply(200,logs_snapshot())
   if parsed.path=='/api/library-search':
    query=parse_qs(parsed.query).get('q',[''])[0][:200]
@@ -1031,13 +1056,15 @@ class Handler(BaseHTTPRequestHandler):
    with connect() as c:rows=[dict(r) for r in c.execute('SELECT * FROM notes ORDER BY created_at DESC LIMIT ?',(limit,))]
    return self.reply(200,{'notes':rows})
   if parsed.path=='/api/export':
-   raw=build_export();self.send_response(200);self.headers_out('application/zip',len(raw),{'Content-Disposition':'attachment; filename="ai-office-export.zip"'});self.wfile.write(raw);return
+   try:raw=build_export()
+   except (ValueError,OSError) as exc:return self.reply(409,{'error':'备份未完成：'+str(exc)})
+   self.send_response(200);self.headers_out('application/zip',len(raw),{'Content-Disposition':'attachment; filename="ai-office-export.zip"'});self.wfile.write(raw);return
   if parsed.path=='/api/deliverable':
    ident=parse_qs(parsed.query).get('id',[''])[0]
    if not re.fullmatch('[0-9a-f]{16}',ident):return self.reply(400,{'error':'无效编号'})
    f=DATA/'deliverables'/(ident+'.md')
    if not f.exists():return self.reply(404,{'error':'成果尚未生成'})
-   raw=f.read_bytes();self.send_response(200);self.headers_out('text/plain; charset=utf-8',len(raw));self.wfile.write(raw);return
+   raw=f.read_bytes();self.send_response(200);self.headers_out('text/plain; charset=utf-8',len(raw),{'Content-Disposition':'attachment; filename="'+ident+'.md"'} if 'download' in parse_qs(parsed.query) else None);self.wfile.write(raw);return
   rel=parsed.path.lstrip('/') or 'index.html'
   # 只允许 dist 目录内的已知类型文件，且禁止任何越权路径。
   if '..' in rel or rel.startswith('/') or not re.fullmatch(r'[A-Za-z0-9_./\-]+',rel):return self.reply(404,{'error':'页面不存在'})
@@ -1059,7 +1086,7 @@ class Handler(BaseHTTPRequestHandler):
   if origin and origin not in [f'http://127.0.0.1:{PORT}',f'http://localhost:{PORT}']:return self.reply(403,{'error':'不允许跨站操作'})
   try:
    length=int(self.headers.get('Content-Length','0'))
-   if length<1 or length>50000:raise ValueError('请求大小不正确')
+   if length<1 or length>(12*1024*1024 if urlparse(self.path).path=='/api/organizer/upload' else 50000):raise ValueError('请求大小不正确')
    b=json.loads(self.rfile.read(length));path=urlparse(self.path).path
    if not isinstance(b,dict):raise ValueError('请求必须是对象')
    if path=='/api/access/login':
@@ -1082,6 +1109,13 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(200,result)
    with connect() as c:company_ready=company_profile.public(c,__import__(__name__))['initialized']
    if not company_ready:raise ValueError('请先在“企业设置”完成独立公司初始化，再配置或运行任务')
+   if path.startswith('/api/organizer/'):
+    with LOCK,connect() as c:result=organizer.handle(c,__import__(__name__),path.rsplit('/',1)[-1],b)
+    return self.reply(200,result)
+   if path=='/api/jev/status':
+    return self.reply(200,jev_router.status(__import__(__name__)))
+   if path=='/api/jev/recommend':
+    return self.reply(200,jev_router.recommend(__import__(__name__),b))
    if path=='/api/usage/config':
     with LOCK,connect() as c:
      result=usage_metering.save_config(c,__import__(__name__),b)
@@ -1154,14 +1188,14 @@ class Handler(BaseHTTPRequestHandler):
       if k in ['enabled','watch_sources','peer_learning','library_enabled','innovation_enabled','staffing_enabled','auto_fallback','local_fallback','meeting_enabled','knowledge_enabled','knowledge_auto_study'] and isinstance(v,bool):pass
       elif k in ('innovation_time','meeting_time','knowledge_time') and isinstance(v,str) and re.fullmatch(r'\d{1,2}:\d{2}',v.strip()) and parse_clock(v,None):pass
       elif k=='meeting_scope' and v in ('incremental','all'):pass
-      elif k=='daily_limit' and isinstance(v,int) and not isinstance(v,bool) and 1<=v<=60:pass
+      elif k=='daily_limit' and isinstance(v,int) and not isinstance(v,bool) and 0<=v<=100000:pass
       elif k=='auto_retry' and isinstance(v,int) and not isinstance(v,bool) and 0<=v<=3:pass
       elif k=='keep_runs_days' and isinstance(v,int) and not isinstance(v,bool) and 0<=v<=365:pass
       elif k=='briefing_enabled' and isinstance(v,bool):pass
       elif k=='briefing_time' and isinstance(v,str) and re.fullmatch(r'\d{1,2}:\d{2}',v.strip()) and parse_clock(v,None):pass
       elif k=='provider' and v in ('deepseek','codex','local'):pass
       elif k=='deepseek_model' and isinstance(v,str) and v.strip() in ('deepseek-flash','deepseek-v4-pro'):pass
-      elif k=='deepseek_api_key' and isinstance(v,str) and len(v)<=200:pass
+      elif k in ('deepseek_api_key','typesafe_api_key') and isinstance(v,str) and len(v)<=200 and '\n' not in v and '\r' not in v:pass
       elif k=='deepseek_base_url' and isinstance(v,str) and len(v)<=200 and (not v.strip() or re.match(r'^https?://',v.strip())):pass
       elif k=='deepseek_max_tokens' and isinstance(v,int) and not isinstance(v,bool) and 256<=v<=64000:pass
       else:raise ValueError('设置值不正确')

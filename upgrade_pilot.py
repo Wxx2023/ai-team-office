@@ -10,7 +10,7 @@ import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
 
-from portability import enrich_backup, version_tuple, check_compatibility
+from portability import version_tuple, check_compatibility, verify_files
 from preflight import verify_release
 from restore_pilot import restore
 
@@ -50,8 +50,10 @@ def prepare(current_code, new_code, backup, workspace, *, source_root=None, libr
     with zipfile.ZipFile(io.BytesIO(source_raw)) as z:
         old_manifest = json.loads(z.read('backup-manifest.json'))
         check_compatibility(old_manifest, reader_version=old_info['version'])
-    # Do not relabel the data as the new version: rollback must retain its origin.
-    raw = enrich_backup(source_raw, app_version=old_manifest.get('version', old_info['version']))
+        verify_files(old_manifest, {n: z.read(n) for n in z.namelist()})
+    # Keep the exact pre-upgrade archive, including its original format version.
+    # Re-enriching it would silently make a legacy backup unreadable by old tools.
+    raw = source_raw
     workspace.mkdir(exist_ok=True)
     plan = {'status': 'preparing', 'created_at': datetime.now(timezone.utc).isoformat(timespec='seconds'),
             'current_version': old_info['version'], 'candidate_version': new_info['version'],

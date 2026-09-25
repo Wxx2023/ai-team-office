@@ -22,6 +22,7 @@ export function createSceneControls({host,state={},onChange=()=>{},onView,onEmpl
   field('template','空间风格','',Object.entries(SCENE_TEMPLATES).map(([key,value])=>[key,value.label]));
   field('companyName','公司展示名称','text').maxLength=64;
   field('companySecondaryName','公司名称第二行','text').maxLength=64;
+  const brandLink=document.createElement('a');brandLink.href='/?view=company#company';brandLink.textContent='在企业设置中统一修改公司名称';form.append(brandLink);
   field('accent','品牌色','color');
   field('quality','画面质量','',[['auto','自动'],['high','精细'],['low','轻量']]);
   field('enableLeisure','员工自主休闲','checkbox');
@@ -32,7 +33,7 @@ export function createSceneControls({host,state={},onChange=()=>{},onView,onEmpl
   const save=document.createElement('button');save.type='submit';save.textContent='保存场景';
   form.append(scope,save,status);details.append(form);panel.append(details);
   if(onView){const views=document.createElement('nav');views.className='scene-controls__views';views.setAttribute('aria-label','办公室视角');
-    for(const [id,title] of [['interior','室内视角'],['overview','全景'],['office','工位'],['detail','人物近景'],['meeting','会议室'],['lab','研发室'],['reception','接待区'],['pantry','茶水间'],['leisure','台球室'],['break','休闲演示']]){
+    for(const [id,title] of [['interior','室内视角'],['overview','全景'],['brand','品牌墙'],['office','工位'],['detail','人物近景'],['meeting','会议室'],['lab','研发室'],['reception','接待区'],['pantry','茶水间'],['leisure','台球室'],['break','休闲演示']]){
       const b=document.createElement('button');b.type='button';b.textContent=title;b.onclick=()=>onView(id);views.append(b);
     }panel.append(views);
   }
@@ -59,11 +60,13 @@ export function createSceneControls({host,state={},onChange=()=>{},onView,onEmpl
   toggle.addEventListener('click',()=>setExpanded(panel.hidden,true));
   root.addEventListener('keydown',e=>{if(e.key==='Escape'&&!panel.hidden){e.preventDefault();e.stopPropagation();setExpanded(false,true);toggle.focus();}});
   restoreExpanded();
-  const fill=()=>{const c=resolveSceneConfig(current);for(const [k,input] of Object.entries(fields))if(input.type==='checkbox')input.checked=c[k];else input.value=c[k];};
+  const fill=()=>{const c=resolveSceneConfig(current);for(const [k,input] of Object.entries(fields))if(input.type==='checkbox')input.checked=c[k];else input.value=c[k];
+    const managed=!!current.company?.profile_id;fields.companyName.disabled=managed;fields.companySecondaryName.disabled=managed;brandLink.hidden=!managed;
+  };
   form.addEventListener('input',()=>{dirty=true;status.textContent='有未保存的场景设置';});
   form.addEventListener('change',()=>{dirty=true;status.textContent='有未保存的场景设置';});
   fields.template.addEventListener('change',()=>{fields.accent.value=SCENE_TEMPLATES[fields.template.value].accent;});
-  form.addEventListener('submit',e=>{e.preventDefault();const patch={};for(const [k,input] of Object.entries(fields))patch[k]=input.type==='checkbox'?input.checked:input.value;
+  form.addEventListener('submit',e=>{e.preventDefault();const patch={};for(const [k,input] of Object.entries(fields))if(!input.disabled)patch[k]=input.type==='checkbox'?input.checked:input.value;
     try {const config=saveSceneConfig(current,patch);fill();onChange(config);dirty=false;status.textContent='已保存，场景已应用。';}
     catch {status.textContent='未能保存或应用，请检查浏览器存储权限后重试。';}
   });

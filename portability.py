@@ -17,9 +17,10 @@ import tempfile
 import zipfile
 from datetime import datetime, timezone
 from pathlib import Path
+import inbox_backup
 
-APP_VERSION = '0.3.0-pilot.1'
-BACKUP_FORMAT = 2
+APP_VERSION = '0.3.3-pilot.1'
+BACKUP_FORMAT = 3
 BUSINESS_TABLES = frozenset(('tasks', 'events', 'approvals', 'candidate_notes', 'notes',
     'ai_staff', 'staff_requests', 'office_meetings', 'meeting_versions', 'meeting_inputs',
     'operation_items', 'operation_reviews', 'lessons', 'lesson_approvals', 'exchanges',
@@ -30,7 +31,8 @@ BUSINESS_TABLES = frozenset(('tasks', 'events', 'approvals', 'candidate_notes', 
     'connector_calendar_imports', 'connector_calendar_events',
     'business_facts', 'business_workflows', 'workflow_steps', 'model_evaluations',
     'approval_sources', 'decision_notes', 'business_records', 'business_record_versions',
-    'task_controls', 'task_policy_details', 'task_source_policies', 'task_actors'))
+    'task_controls', 'task_policy_details', 'task_source_policies', 'task_actors',
+    'office_contacts', 'office_inbox', 'office_todos', 'office_interactions', 'office_contact_trash'))
 LIBRARY_TABLES = frozenset(('library_files', 'library_chunks', 'library_reads'))
 SENSITIVE = re.compile(r'api[_-]?key|secret|password|credential|(?:^|_)token(?:$|_)', re.I)
 
@@ -85,6 +87,8 @@ def check_compatibility(manifest, *, reader_version=APP_VERSION):
         if any(not isinstance(v, dict) or type(v.get('bytes')) is not int or v['bytes'] < 0
                or not re.fullmatch(r'[0-9a-f]{64}', str(v.get('sha256', ''))) for v in files.values()):
             raise ValueError('新版备份文件校验清单无效')
+    if fmt >= 3 and manifest.get('uploaded_attachments_included') is not True:
+        raise ValueError('新版备份未确认上传附件完整性')
     return {'format_version': fmt, 'legacy_unverified': fmt == 1}
 
 
@@ -139,7 +143,7 @@ def _records(path, table_names):
         c.close()
 
 
-def enrich_backup(raw_zip, *, app_version=APP_VERSION):
+def enrich_backup(raw_zip, *, app_version=APP_VERSION, inbox_root=None):
     """Return an enriched self-contained ZIP; does not touch the running database."""
     version_tuple(app_version)
     with zipfile.ZipFile(io.BytesIO(raw_zip)) as z:
@@ -171,6 +175,9 @@ def enrich_backup(raw_zip, *, app_version=APP_VERSION):
                 finally:
                     c.close()
                 files[name] = path.read_bytes()
+                if inbox_root is not None:
+                    files.update(inbox_backup.collect(path, inbox_root))
+                attachments, _ = inbox_backup.verify(path, files)
             read, current_profile, omitted = _records(path, allowed)
             tables.update(read)
             profile.update(current_profile)
@@ -199,6 +206,7 @@ def enrich_backup(raw_zip, *, app_version=APP_VERSION):
     manifest = dict(format_version=BACKUP_FORMAT, version=app_version,
         exported_at=datetime.now(timezone.utc).isoformat(timespec='seconds'), credentials_included=False,
         runs_included=False, external_sources_included=False, record_counts=counts,
+        uploaded_attachments_included=True, uploaded_attachment_count=len(attachments),
         database_tables_not_in_portable=skipped, integrity='sha256-not-a-signature',
         files={name: dict(bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()) for name, raw in sorted(files.items())})
     files['backup-manifest.json'] = _json(manifest)
@@ -206,6 +214,9 @@ def enrich_backup(raw_zip, *, app_version=APP_VERSION):
     with zipfile.ZipFile(result, 'w', zipfile.ZIP_DEFLATED) as z:
         for name, raw in sorted(files.items()):
             z.writestr(name, raw)
+    # Never return an export that our restore limits would reject.
+    with zipfile.ZipFile(io.BytesIO(result.getvalue())) as z:
+        _entries(z)
     return result.getvalue()
 
 

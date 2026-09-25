@@ -6,7 +6,7 @@ let state=null,view='today',filter='all',query='',selectedTask=null,toastTimer;
 
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const names={today:'今日',operations:'执行中心',team:'AI团队',tasks:'任务与交付',hr:'AI人事',projects:'项目战情室',ask:'问公司',approvals:'待我审阅',library:'公司知识库',company:'企业设置',business:'业务证据',quality:'运行质量'};
+const names={delegate:'交办',progress:'进展',results:'成果',people:'团队',learning:'学习收件箱',onboarding:'企业开通与交付',today:'今日',operations:'执行中心',team:'AI团队',tasks:'任务与交付',hr:'AI人事',projects:'项目战情室',ask:'问公司',approvals:'待我审阅',library:'公司知识库',company:'企业设置',business:'业务证据',quality:'运行质量'};
 let librarySearchResults=null;
 let linkedTaskOpened=false;
 let knowledgeSearchResults=null;
@@ -69,18 +69,22 @@ async function refresh(renderAll=true){
     const officeChanged=officeKey!==officeRenderKey||!officeOnline;
     officeOnline=true;state=nextState;state.online=true;
     if(window.OfficePilot)window.OfficePilot.brand(state);
+    window.OfficeBoss?.navigation(state,view);
     if(state.company?.initialized===false){view='company';location.hash='company'}
     // 三维场景常驻运行，必须每次轮询都收到最新状态，否则会停在旧状态
     if(office3d)office3d.update({...state,scene_preview:officePreview,online:officeOnline});
     $('#notice').textContent='';
     const bad=(state.source_health||[]).filter(x=>!x.ok);
+    if(window.OfficeBoss&&!window.OfficeBoss.supported(state))$('#notice').textContent='新版界面已就绪，后台仍是旧版本。请重启办公室服务，启用定时恢复关注和新的提案整理机制。';
     if(bad.length&&state.company?.initialized!==false)$('#notice').textContent='已登记资料读取异常：'+bad.map(x=>x.label).join('、')+'。相关看板内容可能不完整，请到“AI团队 → 运行与维护”查看。';
     $('#runtime').textContent=state.engine.blocked_until?('额度受限 · 暂停至 '+fmt(state.engine.blocked_until)):(state.engine.daily_limit_reached&&!state.engine.active_task?'今日调用已达上限 · 排队待续':(state.settings.enabled?(state.engine.active_task?'AI正在处理任务':'已值班 · 等待任务'):'AI已暂停'));
-    $('#approval-count').textContent=state.approvals.filter(a=>a.status==='pending').length;
-    if(renderAll&&(view!=='today'||officeChanged))render();
+    if($('#approval-count'))$('#approval-count').textContent=state.approvals.filter(a=>a.status==='pending').length;
+    if(renderAll&&(view!=='today'||window.OfficeBoss?.mode==='boss'||officeChanged))render();
     if(!linkedTaskOpened&&typeof URLSearchParams!=='undefined'){
       const linked=new URLSearchParams(location.search||'').get('task');
       if(linked&&state.tasks.some(t=>t.id===linked)){linkedTaskOpened=true;showTask(linked);}
+      const employee=new URLSearchParams(location.search||'').get('employee');
+      if(employee&&state.roles.some(r=>r.id===employee)){linkedTaskOpened=true;bossDialog(role(employee).name,window.OfficeBoss.personDetail(employee,state));}
     }
     syncDetailDialog()
   }catch(e){officeOnline=false;if(state){state.online=false;if(office3d)office3d.update(state);}$('#runtime').textContent='连接中断';$('#notice').textContent='未能连接本机工作台，请确认系统已启动。'+e.message;if(view==='today'&&state&&renderAll)render()}
@@ -314,6 +318,7 @@ function library(){
 function renderLibraryResults(){return librarySearchResults===null?'':librarySearchResults.map(r=>`<details class="collab-item"><summary>${esc(r.rel)} · ${esc(r.locator)}</summary><p class="report">${esc(r.body)}</p><p class="muted">${esc(r.warning)}</p></details>`).join('')||'<p class="muted">未找到匹配片段。</p>'}
 function maintenance(){
   const bad=(state.source_health||[]).filter(x=>!x.ok);
+    if(window.OfficeBoss&&!window.OfficeBoss.supported(state))$('#notice').textContent='新版界面已就绪，后台仍是旧版本。请重启办公室服务，启用定时恢复关注和新的提案整理机制。';
   const st=(state.task_stats||{}).by_status||{};
   return `<div class="panel top-gap"><div class="panel-head"><h2>运行与维护</h2><span class="mini-label">本机数据，不上传</span></div><div class="panel-body">`
    +(bad.length?`<div class="note-box danger-text"><b>源文件读取异常：</b>${bad.map(x=>esc(x.label)+'（'+esc(x.error||'不可读')+'）').join('；')}。相关看板会显示为空，请先修复文件再看结论。</div>`:'')
@@ -332,10 +337,10 @@ function team(){
   const RN={};state.roles.forEach(r=>RN[r.id]=r.name);
   const healths=rt.health||[],attempts=rt.attempts||[];
   return heading('一支有分工的AI团队','你提出目标，幕僚长拆解；各岗位交付后，再由幕僚长汇总。')
-   +`<div class="note-box">今日已调用 ${state.calls_today||0} / ${state.settings.daily_limit} 次。${state.engine.daily_limit_reached?'已达上限，排队任务将在次日继续；可调整下方每日上限。':'队列按实际用量执行。'}</div>`
+   +`<div class="note-box">今日已调用 ${state.calls_today||0} / ${state.settings.daily_limit===0?'不限':state.settings.daily_limit} 次。${state.engine.daily_limit_reached?'已达上限，排队任务将在次日继续；可调整下方每日上限。':'队列按实际用量执行。'}</div>`
    +`<div class="panel"><div class="panel-head"><h2>模型设置</h2><span class="mini-label">当前：${esc(m.active||'')}</span></div><div class="panel-body">`
    +`<div class="settings-row"><label>模型后端 <select id="provider"><option value="deepseek" ${m.provider==='deepseek'?'selected':''}>DeepSeek API（本机直连）</option><option value="codex" ${m.provider==='codex'?'selected':''}>本机 Codex 账号</option></select></label>`
-   +`<label>DeepSeek 模型 <select id="deepseek_model">${(m.deepseek_models||['deepseek-flash','deepseek-v4-pro']).map(x=>`<option value="${x}" ${m.deepseek_model===x?'selected':''}>${x}</option>`).join('')}</select></label>`
+   +`<label>DeepSeek 模型 <select id="deepseek_model">${(m.deepseek_models||['deepseek-flash','deepseek-v4-pro']).map(x=>`<option value="${x}" ${m.deepseek_model===x?'selected':''}>${esc(x==='deepseek-v4-pro'?'DeepSeek-V4-Pro-0813':x==='deepseek-flash'?'DeepSeek-V4.1-Flash':x)}</option>`).join('')}</select></label>`
    +`<label>单次最大输出 <input type="number" id="deepseek_max_tokens" min="256" max="64000" value="${m.deepseek_max_tokens||16000}"> tokens</label></div>`
    +`<div class="settings-row"><label class="grow">DeepSeek API 密钥 <input type="password" id="deepseek_api_key" autocomplete="off" placeholder="${m.key_configured?'已保存，留空表示不修改':'粘贴 sk- 开头的密钥'}"></label>`
    +`<button class="button compact primary" data-action="save-key">保存密钥</button>`
@@ -361,7 +366,7 @@ function team(){
    +((org.history||[]).length?`<details class="collab-item"><summary>例会历史（${org.history.length}）</summary>${org.history.map(x=>`<div class="collab-item"><button class="link-button" data-task="${x.id}">${esc(x.day)} · ${esc(x.phase)} · v${x.version||1}${x.minutes_stale?' · 补交后待更新':''}</button></div>`).join('')}</details>`:'')
    +`<p class="muted">每个部门最多新增 2 名 AI 专员，共用现有模型与每日调用上限，不新增付费账号。增员审批只创建内部岗位与任务，不触发任何对外动作。</p>`
    +`</div></div>`
-   +`<div class="panel"><div class="panel-body"><div class="settings-row"><label><input type="checkbox" id="enabled" ${state.settings.enabled?'checked':''}>自动处理任务队列</label><label><input type="checkbox" id="watch_sources" ${state.settings.watch_sources?'checked':''}>本地资料变更后检查</label><label><input type="checkbox" id="peer_learning" ${state.settings.peer_learning!==false?'checked':''}>员工自主请教与经验提炼</label><label>每日最多启动 <input type="number" id="daily_limit" min="1" max="60" value="${state.settings.daily_limit}"> 次</label><label>失败自动重试 <input type="number" id="auto_retry" min="0" max="3" value="${state.settings.auto_retry??1}"> 次</label><label>调用记录保留 <input type="number" id="keep_runs_days" min="0" max="365" value="${state.settings.keep_runs_days??30}"> 天</label></div>`
+   +`<div class="panel"><div class="panel-body"><div class="settings-row"><label><input type="checkbox" id="enabled" ${state.settings.enabled?'checked':''}>自动处理任务队列</label><label><input type="checkbox" id="watch_sources" ${state.settings.watch_sources?'checked':''}>本地资料变更后检查</label><label><input type="checkbox" id="peer_learning" ${state.settings.peer_learning!==false?'checked':''}>员工自主请教与经验提炼</label><label>每日最多启动 <input type="number" id="daily_limit" min="0" max="100000" value="${state.settings.daily_limit}"> 次（0 表示不限）</label><label>失败自动重试 <input type="number" id="auto_retry" min="0" max="3" value="${state.settings.auto_retry??1}"> 次</label><label>调用记录保留 <input type="number" id="keep_runs_days" min="0" max="365" value="${state.settings.keep_runs_days??30}"> 天</label></div>`
    +`<div class="settings-row"><label><input type="checkbox" id="briefing_enabled" ${sch.enabled?'checked':''}>每日自动生成晨报</label><label>时间 <input type="time" id="briefing_time" value="${esc(sch.time||'08:30')}"></label><span class="chip">${sch.ran_today?'今日已排':(sch.catch_up?'待补排':'今日未到点')}</span><span class="muted">下次 ${fmt(sch.next_run_at)}</span></div>`
    +`<div class="muted">${esc(state.engine.health)}。一次处理一个岗位，成果自动交接。电脑开机且系统运行时值班；暂停后不接新任务，当前任务会完成。调用按所选后端计费或计额度。任务重启计入启动上限，每次后端尝试另行记录。保留天数填 0 表示不自动清理。</div></div></div>`
    +window.OfficeOperations.employeeCards(state)
@@ -415,19 +420,21 @@ function legacyApprovals(){
    +(pend.map(card).join('')||'<div class="panel empty">目前没有待审方案。AI提交具体内容后会出现在这里。</div>')
    +(done.length?`<details class="collab-item top-gap"><summary>已处理记录（${done.length} 条）</summary>${done.slice(0,80).map(card).join('')}</details>`:'');
 }
-function approvals(){return window.OfficeGovernance.decisions(state)+`<details class="panel"><summary class="panel-body">原始列表、批量操作与历史记录</summary><div class="panel-body">${legacyApprovals()}</div></details>`}
+function approvals(){if(window.OfficeBoss?.mode==='boss')return window.OfficeBoss.decisions(state);return window.OfficeGovernance.decisions(state)+`<details class="panel"><summary class="panel-body">原始列表、批量操作与历史记录</summary><div class="panel-body">${legacyApprovals()}</div></details>`}
 function render(){
   if(!state?.roles)return;
   if(state.session_user&&state.session_user.role!=='admin'){$('#content').innerHTML=window.OfficeAccess.workspace(state);return;}
+  window.OfficeBoss?.navigation(state,view);
   $('#page-name').textContent=names[view];
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  $('#content').innerHTML=({today,operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state),business:()=>window.OfficeGovernance.business(state),quality:()=>window.OfficeGovernance.controls(state)}[view]||today)();
+  $('#content').innerHTML=({today:()=>window.OfficeBoss?.mode==='boss'?window.OfficeBoss.today(state):today(),delegate:()=>window.OfficeBoss.delegate(state),progress:()=>window.OfficeBoss.progress(state),results:()=>window.OfficeBoss.results(state),people:()=>window.OfficeBoss.people(state),learning:()=>window.OfficeBoss.learning(state),onboarding:()=>window.OfficeBoss.onboarding(state),operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state),business:()=>window.OfficeGovernance.business(state),quality:()=>window.OfficeGovernance.controls(state)}[view]||today)();
   mountOffice3D();
   if(view==='today')officeRenderKey=officeSignature(state)
 }
-function navigate(v){if(!(v in names))return;view=v;location.hash=v;render()}
+function navigate(v){if(!(v in names))return;view=v;location.hash=v;render();window.scrollTo?.({top:0,behavior:'instant'})}
 function openTask(r='chief',title='',instruction='',mode='work'){
   $('#role-select').innerHTML=state.roles.map(x=>`<option value="${x.id}">${x.name}</option>`).join('');
+  if($('#detail-dialog').open)$('#detail-dialog').close();
   const f=$('#task-form');
   f.elements.role.value=r;f.elements.mode.value=mode;f.elements.title.value=title;f.elements.instruction.value=instruction;
   $('#task-dialog').showModal()
@@ -454,8 +461,8 @@ function syncDetailDialog(){
   if(!$('#retry-form')&&!document.activeElement?.matches('input,textarea,select'))showTask(selectedTask,false)
 }
 function showTask(id,open=true){
-  const t=state.tasks.find(t=>t.id===id);if(!t)return;
-  selectedTask=id;lastDetailStatus=t.status;$('#detail-title').textContent=t.title;
+  const t=state.tasks.find(t=>t.id===id);if(!t){api('/api/task?id='+encodeURIComponent(id)).then(row=>{state.tasks.push(row);showTask(id,open)}).catch(err=>toast(err.message));return;}
+  $('#detail-dialog').classList.remove('boss-drawer');selectedTask=id;lastDetailStatus=t.status;$('#detail-title').textContent=t.title;
   const r=t.result;const children=state.tasks.filter(x=>x.parent_id===id);
   $('#detail-body').innerHTML=`<div class="detail-meta">${badge(t.status)}<span>${role(t.role).name}</span><span>${fmt(t.created_at)}</span><span>执行 ${t.attempts} 次</span></div><div class="detail-section"><h3>任务要求</h3><div class="report">${esc(t.instruction)}</div></div>${r?.summary?`<div class="result-summary">${esc(r.summary)}</div>`:''}${r?.report?`<div class="detail-section"><h3>工作成果</h3><div class="report">${esc(r.report)}</div><a class="button compact" href="/api/deliverable?id=${t.id}" target="_blank" rel="noopener">打开完整成果</a></div>`:''}${r?.missing_inputs?.length?`<div class="detail-section"><h3>需要补充</h3><ul>${r.missing_inputs.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${r?.evidence?.length?`<div class="detail-section"><h3>依据</h3><ul>${r.evidence.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`:''}${children.length?`<div class="detail-section"><h3>岗位分工与交接</h3>${taskRows(children)}</div>`:''}${t.error?`<div class="note-box danger-text">${esc(t.error)}</div>`:''}${['waiting_input','needs_review','failed','cancelled'].includes(t.status)?`<form id="retry-form" data-id="${t.id}" class="top-gap"><label>补充信息后继续<textarea name="context" rows="3" maxlength="8000" placeholder="补充缺失资料，或说明如何修改"></textarea></label><button class="button primary" type="submit">继续处理</button></form>`:''}${['queued','running','delegated','consulting','learning'].includes(t.status)?`<button class="button top-gap" data-cancel="${t.id}">停止本次任务</button>`:''}${['waiting_input','needs_review','failed'].includes(t.status)?`<button class="button top-gap" data-cancel="${t.id}">归档这个任务</button>`:''}`;
   $('#detail-body').innerHTML+=window.OfficeGovernance.quality(t,state);
@@ -530,6 +537,7 @@ function testModel(){
 document.addEventListener('click',async e=>{
   const b=e.target.closest('button,[data-task],a[data-view]');if(!b)return;
   try{
+    if(await bossClick(b))return;
     if(b.dataset.accessMode){await api('/api/access/config',{action:'set_mode',enabled:b.dataset.accessMode==='true'});await refresh();return toast('本机账号模式已更新');}
     if(b.dataset.accessRevoke){await api('/api/access/config',{action:'revoke_sessions',id:b.dataset.accessRevoke});await refresh();return toast('会话已撤销');}
     if(b.dataset.action==='access-logout'){await api('/api/access/logout',{});await refresh();return;}
@@ -551,7 +559,7 @@ document.addEventListener('click',async e=>{
     if(b.dataset.opEdit)return openOperationDialog('edit',b.dataset.opEdit);
     if(b.dataset.opReview){
       if(b.dataset.opReview==='rework')return openOperationDialog('rework',b.dataset.opId,b.dataset.opHash);
-      b.disabled=true;await api('/api/operations/review',{id:b.dataset.opId,action:'accept',expected_result_hash:b.dataset.opHash});await refresh();return toast('已验收当前版本，记录已保留');
+      b.disabled=true;if($('#detail-dialog').open)$('#detail-dialog').close();await api('/api/operations/review',{id:b.dataset.opId,action:'accept',expected_result_hash:b.dataset.opHash});await refresh();return toast('已验收当前版本，记录已保留');
     }
     if(b.dataset.task)return showTask(b.dataset.task);
     if(b.dataset.filter){filter=b.dataset.filter;return render()}
@@ -560,7 +568,7 @@ document.addEventListener('click',async e=>{
     if(b.dataset.question){$('#ask-form').elements.question.value=b.dataset.question;return}
     if(b.dataset.project){const p=state.projects.find(x=>x.id===b.dataset.project);if(!p)return;return openTask('chief',p.name+'推进准备','围绕'+p.name+'，依据已登记资料，整理当前事实、下一步与需要补充的资料，交付可使用的内部工作材料。','plan')}
     if(b.dataset.interview){const c=state.candidates.find(x=>x.id===b.dataset.interview);$('#detail-dialog').close();return openTask('hr',c.name+'面试提纲','根据候选人'+c.name+'的工作相关经历准备面试提纲。岗位要求未确认，先核实经历与案例，不自动作录用或淘汰结论。')}
-    if(b.dataset.approval){b.disabled=true;await api('/api/approval',{id:b.dataset.approval,decision:b.dataset.decision});await refresh();return toast('决定已记录，未执行对外操作')}
+    if(b.dataset.approval){b.disabled=true;if($('#detail-dialog').open)$('#detail-dialog').close();await api('/api/approval',{id:b.dataset.approval,decision:b.dataset.decision});await refresh();return toast('决定已记录，未执行对外操作')}
     if(b.dataset.batch){
       const kind=b.dataset.batch,external=b.dataset.batchExternal==='1',decision=b.dataset.batchDecision;
       const label=(KINDLABEL[kind]||kind);
@@ -579,7 +587,7 @@ document.addEventListener('click',async e=>{
       case'preview-meeting':officePreview=!officePreview;return render();
       case'lesson-review':b.disabled=true;await api('/api/lesson-review',{});await refresh();return toast('经验筛查清单已更新，原始经验状态未改变');
       case'knowledge-collect':b.disabled=true;await api('/api/knowledge-collect',{});await refresh();return toast('公开资料检索已开始，结果和读取范围会出现在知识库');
-      case'new-task':return openTask('chief','','','plan');
+      case'new-task':return window.OfficeBoss?.mode==='boss'?navigate('delegate'):openTask('chief','','','plan');
       case'study-full':b.disabled=true;await api('/api/study-cycle',{full:true});await refresh();return toast('全员学习研讨已进入队列');
       case'visit-plan':return visitPlan(b.dataset.meeting);
       case'save-key':return saveKey();
@@ -617,6 +625,7 @@ document.addEventListener('submit',async e=>{
     const data=Object.fromEntries(new FormData(f));
     if(f.id==='access-login-form'){await api('/api/access/login',data);f.elements.password.value='';await refresh();return;}
     if(f.id==='access-user-form'){await api('/api/access/config',{action:'create_user',...data});f.elements.password.value='';await refresh();return toast('账号已创建');}
+    if(await bossSubmit(f,data))return;
     if(f.id==='access-task-form'){await api('/api/tasks',{...data,mode:'work'});await refresh();return toast('本人公开输入任务已排队');}
     if(f.id==='governance-calendar-form'){const file=f.querySelector('input[type=file]').files[0];if(!file||file.size>40000)throw new Error('请选择40KB以内的ICS快照；较大日历请按时间范围导出');await api('/api/connectors/calendar',{text:await file.text(),filename:file.name,roles:['chief','project']});await refresh();return toast('日历快照已导入，请核对读取范围');}
     if(f.id==='governance-record-form'){
@@ -632,7 +641,7 @@ document.addEventListener('submit',async e=>{
     }
     if(f.id==='governance-connector-form'){const payload={...data,enabled:data.enabled==='on',max_messages:Number(data.max_messages),lookback_days:Number(data.lookback_days),roles:data.roles.split(',').map(x=>x.trim()).filter(Boolean)};if(!payload.password)delete payload.password;await api('/api/connectors/config',payload);f.elements.password.value='';await refresh();toast('只读连接已保存，请执行同步核验');return;}
     if(f.id==='governance-topics-form'){const topics=data.topics.split('\n').map(x=>x.trim()).filter(Boolean).map((line,i)=>{const [name,query,news,terms,roles]=line.split('|').map(x=>x.trim());return{id:'topic_'+(i+1),name,query,news,terms:(terms||'').split(',').map(x=>x.trim()),roles:(roles||'product,research').split(',').map(x=>x.trim())}});await api('/api/knowledge/topics',{topics,public_queries_confirmed:data.confirm==='on'});await refresh();toast('公开研究方向已保存');return;}
-    if(f.id.startsWith('pilot-')){await window.OfficePilot.submit(f,data,api);await refresh();toast('已保存');return}
+    if(f.id.startsWith('pilot-')){await window.OfficePilot.submit(f,data,api,state);await refresh();toast('已保存');return}
     if(f.id==='operation-create-form'){
       if(data.due_at)data.due_at+=':00+08:00';
       if(f.dataset.approvalId)data.approval_id=f.dataset.approvalId;
@@ -673,3 +682,26 @@ if(document.modelContext?.registerTool){
 }
 
 document.addEventListener('toggle',e=>{if(e.target.id==='office-fold'){officeFoldOpen=e.target.open;mountOffice3D();}},true);
+
+function bossDialog(title,html){selectedTask=null;$('#detail-dialog').classList.add('boss-drawer');$('#detail-title').textContent=title;$('#detail-body').innerHTML=html;if(!$('#detail-dialog').open)$('#detail-dialog').showModal();}
+async function bossClick(b){
+ if(!window.OfficeBoss)return false;
+ if(b.dataset.bossLearningPage!==undefined){window.OfficeBoss.setLearningPage(Number(b.dataset.bossLearningPage));render();window.scrollTo?.({top:0});return true}
+ if(b.dataset.bossPage!==undefined){window.OfficeBoss.setDecisionPage(Number(b.dataset.bossPage));render();window.scrollTo?.({top:0});return true}
+ if(b.dataset.bossMode){window.OfficeBoss.prefs({mode:b.dataset.bossMode});render();return true}
+ if(b.dataset.bossTheme){window.OfficeBoss.prefs({theme:b.dataset.bossTheme});render();return true}
+ if(b.dataset.bossDecision){const g=state.governance.decisions.groups.find(x=>x.id===b.dataset.bossDecision);if(g)bossDialog('审阅具体方案',window.OfficeBoss.decisionDetail(g,state));return true}
+ if(b.dataset.bossResult){let t=state.tasks.find(x=>x.id===b.dataset.bossResult);if(!t){t=await api('/api/task?id='+encodeURIComponent(b.dataset.bossResult));state.tasks.push(t);}bossDialog(t.title,window.OfficeBoss.resultDetail(t,state));return true}
+ if(b.dataset.bossPerson){const r=role(b.dataset.bossPerson);bossDialog(r.name,window.OfficeBoss.personDetail(r.id,state));return true}
+ if(b.dataset.bossTemplate!==undefined){navigate('delegate');const t=window.OfficeBoss.templates[Number(b.dataset.bossTemplate)];$('#boss-delegate-form').elements.instruction.value=t.text;$('#boss-delegate-form').elements.deliverable.value=t.output;return true}
+ if(b.dataset.bossFill!==undefined){const t=window.OfficeBoss.templates[Number(b.dataset.bossFill)];$('#boss-delegate-form').elements.instruction.value=t.text;$('#boss-delegate-form').elements.deliverable.value=t.output;return true}
+ if(b.dataset.bossCurate){b.disabled=true;await submitTask('本轮学习建议筛选','整理当前学习研讨的岗位交付和交叉评议，优先核对重复建议、来源变化、不同意见和真实业务需求。最多保留3项值得内部验证的建议，说明理由、负责人和交付。不再次生成与现有待审项相同的审批请求，不自动确认经验。','chief','work');return true}
+ return false;
+}
+async function bossSubmit(f,data){
+ if(f.id==='boss-results-filter'){window.OfficeBoss.setResultFilter(data.query,data.filter);render();return true}
+ if(f.id==='boss-delegate-form'){const d=window.OfficeBoss.draft(data);$('#boss-task-preview').innerHTML=window.OfficeBoss.preview(d,state);$('#boss-task-preview').scrollIntoView({block:'start',behavior:'smooth'});return true}
+ if(f.id==='boss-confirm-task'){if(data.due_at)data.due_at+=':00+08:00';await api('/api/operations',data);await refresh(false);navigate('progress');toast('已交办内部任务，成果提交后可验收');return true}
+ if(f.id==='boss-defer-form'){if(!window.OfficeBoss.supported(state))throw new Error('请先重启办公室服务');await api('/api/governance/triage',{id:f.dataset.group,content_hash:f.dataset.hash,action:'defer',resume_at:data.resume_at+':00+08:00',note:data.note});$('#detail-dialog').close();await refresh();toast('已暂缓，到期恢复关注；原方案保留');return true}
+ return false;
+}

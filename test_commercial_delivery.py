@@ -69,7 +69,7 @@ class CommercialDeliveryTests(unittest.TestCase):
         raw = self.export()
         with zipfile.ZipFile(io.BytesIO(raw)) as z:
             manifest = json.loads(z.read('backup-manifest.json'))
-            self.assertEqual(manifest['format_version'], 2)
+            self.assertEqual(manifest['format_version'], 3)
             self.assertEqual(manifest['record_counts']['tasks'], 1)
             portability.verify_files(manifest, {name: z.read(name) for name in z.namelist()})
             self.assertEqual(json.loads(z.read('portable/tasks.json'))[0]['instruction'][0], '=')
@@ -88,7 +88,7 @@ class CommercialDeliveryTests(unittest.TestCase):
         code = self.base / 'new-machine-code'
         code.mkdir()
         result = restore_pilot.restore(backup, target, code_root=code)
-        self.assertEqual(result['backup_format'], 2)
+        self.assertEqual(result['backup_format'], 3)
         self.assertFalse(result['legacy_integrity_unverified'])
         c = sqlite3.connect(target / 'office.sqlite3')
         try:

@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开始使用 · 企业 AI 团队工作台</title>
+<style>
+:root{color-scheme:light;--ink:#193b35;--muted:#5c6f68;--paper:#f4f5ef;--line:#d5dfd4;--gold:#987238}*{box-sizing:border-box}body{margin:0;background:var(--paper);color:var(--ink);font:16px/1.8 "Microsoft YaHei","Segoe UI",sans-serif}main{max-width:1080px;margin:auto;padding:44px 28px 60px}header{border-top:4px solid var(--ink);padding:26px 0}.eyebrow{color:var(--gold);letter-spacing:2px;font-size:12px;font-weight:700}h1{font-size:36px;line-height:1.4;margin:12px 0}h2{font-size:23px;margin:0 0 14px}h3{font-size:18px;margin:0 0 10px}p{margin:8px 0;color:var(--muted)}.badge{display:inline-block;border:1px solid var(--line);border-radius:20px;padding:3px 13px;font-size:13px}.hero{border-radius:18px;background:var(--ink);color:#fff;padding:27px 30px;margin:10px 0 26px}.hero p{color:#d9e5dc}.grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.card{background:#fff;border:1px solid var(--line);padding:26px;border-radius:16px}.step{padding:12px 0;border-bottom:1px solid var(--line)}.step:last-of-type{border-bottom:0}.number{color:var(--gold);font-weight:700;margin-right:10px}a{color:var(--ink);text-underline-offset:4px}.button{display:inline-block;background:#e8ede4;border:1px solid var(--line);padding:9px 15px;border-radius:9px;font-weight:700;margin-top:14px;text-decoration:none}.links{display:grid;grid-template-columns:1fr 1fr;gap:13px;margin-top:18px}.links a{display:block;background:white;padding:17px 20px;border:1px solid var(--line);border-radius:10px;text-decoration:none}.links span{display:block;color:var(--muted);font-size:13px}.foot{margin-top:30px;padding-top:16px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}a:focus-visible{outline:3px solid var(--gold);outline-offset:3px}@media(max-width:720px){main{padding:24px 18px}h1{font-size:29px}.grid,.links{grid-template-columns:1fr}.hero,.card{padding:22px}}@media print{body{background:white}main{padding:8px}.hero{background:#eff3ed;color:var(--ink)}.hero p{color:var(--muted)}.card{break-inside:avoid}}
+</style>
+</head>
+<body><main>
+<header><div class="eyebrow">ENTERPRISE AI OFFICE</div><h1>把交办的事，<br>变成看得见的进展。</h1><p>企业 AI 团队工作台 · 2026 年 9 月 25 日客户交付版</p><span class="badge">0.3.3-pilot.1 · 单企业本机试点</span></header>
+<section class="hero"><h2>这次更新：客户档案可以删除，也可以找回。</h2><p>“客户与朋友”卡片新增删除入口，上方回收站支持恢复。沟通记录和关联待办随档案恢复，已上传文件保留。</p></section>
+<section class="grid" aria-label="选择使用方式">
+<article class="card"><h2>第一次使用</h2><div class="step"><span class="number">01</span><strong>完整解压到独立目录</strong><p>Windows 10/11，安装 Python 3.11 或更高版本并启用 py 命令。</p></div><div class="step"><span class="number">02</span><strong>安装依赖 → 启动试点</strong><p>在解压文件夹依次双击“安装依赖.cmd”和“启动试点.cmd”。依赖安装需要网络。</p></div><div class="step"><span class="number">03</span><strong>设置企业 → 做一次真实交办</strong><p>配置本企业的资料目录、管理员和模型账号，先检查一项小任务的结果。</p></div><a class="button" href="试点安装与恢复说明.md">查看完整安装说明</a></article>
+<article class="card"><h2>已经在用旧版</h2><div class="step"><span class="number">01</span><strong>先备份当前业务</strong><p>在“企业设置”下载业务备份，原始公司资料和业务台账目录另行保存。</p></div><div class="step"><span class="number">02</span><strong>在独立副本里检查新版</strong><p>由管理员按升级说明准备候选与回退副本，核对客户、沟通记录、待办和附件。</p></div><div class="step"><span class="number">03</span><strong>验收通过后切换</strong><p>不要直接覆盖旧程序或运行数据。已在用 0.3.3 的用户无需为本次说明补充重装。</p></div><a class="button" href="版本更新说明.md">查看更新与升级步骤</a></article>
+</section>
+<section style="margin-top:30px"><h2>日常使用与交付资料</h2><div class="links">
+<a href="老板模式试用与交付.md">老板使用指南<span>今日、交办、进展、成果和团队。</span></a>
+<a href="30天试点方案.md">30 天试点方案<span>先跑通两条实际工作流程。</span></a>
+<a href="试点范围确认单.md">试点范围确认单<span>明确输入资料、审核人、费用和支持范围。</span></a>
+<a href="试点验收表.md">现场验收表<span>检查安装、任务、来源、备份和恢复。</span></a>
+<a href="演示样例/使用方法.md">虚构演示样例<span>工厂与营销场景；演示记录不是实际经营数据。</span></a>
+<a href="企业老板试用记录模板.csv">试用记录表<span>记录实际用时、求助和结果质量。</span></a>
+</div></section>
+<footer class="foot">每家企业使用独立实例和资料目录，模型与邮件账号由本企业配置。电脑需保持开机才能定时工作。本包不含真实客户档案或模型密钥；云模型调用可能产生费用。首次设置后自动工作默认关闭。此页为离线说明页，工作台请通过“启动试点.cmd”打开。</footer>
+</main></body></html>

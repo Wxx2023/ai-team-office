@@ -117,26 +117,34 @@ export function createBilliardRoom() {
     g.computeBoundingSphere();const merged=mesh(g,m);merged.name='billiard-static-finish';
     objects.forEach(o=>{root.remove(o);o.geometry.dispose();});parts.forEach(p=>p.dispose());
   }
-  let activeElapsed=0,lastTime=null,wasPlaying=false;
+  const boardCanvas=document.createElement('canvas');boardCanvas.width=1024;boardCanvas.height=256;
+  const boardCtx=boardCanvas.getContext('2d'),boardTexture=new THREE.CanvasTexture(boardCanvas);boardTexture.colorSpace=THREE.SRGBColorSpace;
+  const board=new THREE.Mesh(new THREE.PlaneGeometry(1.9,.475),new THREE.MeshBasicMaterial({map:boardTexture,toneMapped:false}));board.position.set(0,1.65,-1.9);root.add(board);
+  let boardKey='',activeElapsed=0,lastTime=null,wasPlaying=false,lastShot=-1,shotFired=false;const scores=[0,0],vel=balls.map(()=>[0,0]);
+  function scoreboard(players,playing){const shot=Math.floor(activeElapsed/10),turn=shot%2;const key=JSON.stringify([players,playing,shot,scores]);if(key===boardKey)return;boardKey=key;boardCtx.fillStyle='#15382b';boardCtx.fillRect(0,0,1024,256);boardCtx.textAlign='center';boardCtx.fillStyle='#f1e6c5';boardCtx.font='bold 34px Microsoft YaHei';boardCtx.fillText('友谊对打 · 场景娱乐',512,55);boardCtx.font='30px Microsoft YaHei';boardCtx.fillText(playing?players[0]+'  '+scores[0]+' : '+scores[1]+'  '+players[1]:'等待两位员工到齐',512,120,950);boardCtx.fillStyle='#8fe8b9';boardCtx.fillText(playing?'第 '+(shot+1)+' 杆 · '+players[turn]+' 击球':'工作与会议优先',512,190,950);boardTexture.needsUpdate=true;}
+
   const lerp=(a,b,t)=>a+(b-a)*Math.max(0,Math.min(1,t));
   function path(ball,points,t){const u=Math.max(0,Math.min(points.length-1,t)),i=Math.min(points.length-2,Math.floor(u)),f=u-i;ball.position.x=lerp(points[i][0],points[i+1][0],f);ball.position.z=lerp(points[i][1],points[i+1][1],f);}
-  function update(time,playing=false) {
+  function update(time,playing=false,players=[]) {
     if(!Number.isFinite(time))return;
-    if(!playing){cue.visible=false;lastTime=time;wasPlaying=false;return;}
-    if(!wasPlaying){activeElapsed=0;lastTime=time;}
-    activeElapsed+=Math.max(0,Math.min(.15,time-(lastTime??time)));lastTime=time;wasPlaying=true;
+    if(!playing){cue.visible=false;lastTime=time;wasPlaying=false;scoreboard(players,false);return;}
+    if(!wasPlaying){activeElapsed=0;lastTime=time;lastShot=-1;scores.fill(0);balls.forEach((b,i)=>{b.visible=true;b.position.set(starts[i][0],.813,starts[i][1]);vel[i]=[0,0];});}
+    const dt=Math.max(0,Math.min(.05,time-(lastTime??time)));activeElapsed+=dt;lastTime=time;wasPlaying=true;
+    scoreboard(players,true);const side=Math.floor(activeElapsed/10)%2===0?1:-1;cue.rotation.y=side===1?0:Math.PI;
     const phase=activeElapsed%10;cue.visible=true;cue.rotation.z=phase<2.15?0:Math.PI/2;cue.position.set(-1.35,phase<2.15?.833:.9,phase<2.15?0:-.18);
-    balls.forEach((b,i)=>{b.position.set(starts[i][0],.813,starts[i][1]);});
-    // Address ball, draw back, strike; collision transfers motion into two object balls.
+    const shot=Math.floor(activeElapsed/10);
+    if(lastShot!==shot){lastShot=shot;shotFired=false;balls[0].visible=true;balls[0].position.set(-.42*side,.813,0);vel[0]=[0,0];}
     if(phase<2.15)cue.position.x=-1.15-(phase<1.5?Math.sin(phase*Math.PI/1.5)*.13:Math.max(0,1-(phase-1.5)/.25)*.04);
-    const s=Math.max(0,phase-1.75);
-    if(s>0){path(balls[0],[[-.42,0],[.019,0],[-.08,-.14],[-.18,-.22]],s*2.2);
-      path(balls[1],[[.08,.005],[.25,.10],[.55,.33],[.34,.48]],Math.max(0,s-.46)*1.35);
-      path(balls[2],[[.30,.14],[.47,.55],[.47,1.18],[.46,.87]],Math.max(0,s-.95)*1.1);
-      for(let i=0;i<3;i++){balls[i].rotation.x=s*(i+1)*.7;balls[i].rotation.z=-s*5/(i+1);}}
+    cue.position.x*=side;
+    if(phase>=1.75&&!shotFired){shotFired=true;const targets=balls.slice(1).filter(b=>b.visible).sort((a,b)=>a.position.distanceToSquared(balls[0].position)-b.position.distanceToSquared(balls[0].position));const target=targets[0];if(target){const dx=target.position.x-balls[0].position.x,dz=target.position.z-balls[0].position.z,n=Math.hypot(dx,dz)||1;vel[0]=[dx/n*1.9,dz/n*1.9];}}
+    // Bounded cloth simulation; scores only change when an object ball enters a pocket.
+    for(let step=0;step<4;step++){const h=dt/4;
+      balls.forEach((ball,i)=>{if(!ball.visible)return;ball.position.x+=vel[i][0]*h;ball.position.z+=vel[i][1]*h;const pocket=[[-.59,-1.24],[.59,-1.24],[-.59,0],[.59,0],[-.59,1.24],[.59,1.24]].some(([x,z])=>Math.hypot(ball.position.x-x,ball.position.z-z)<.085);if(pocket){ball.visible=false;vel[i]=[0,0];if(i>0)scores[shot%2]++;return;}if(Math.abs(ball.position.x)>.56){ball.position.x=Math.sign(ball.position.x)*.56;vel[i][0]*=-.8;}if(Math.abs(ball.position.z)>1.21){ball.position.z=Math.sign(ball.position.z)*1.21;vel[i][1]*=-.8;}vel[i][0]*=Math.exp(-1.05*h);vel[i][1]*=Math.exp(-1.05*h);ball.rotation.x+=vel[i][1]*h/.0286;ball.rotation.z-=vel[i][0]*h/.0286;});
+      for(let i=0;i<balls.length;i++)for(let j=i+1;j<balls.length;j++){if(!balls[i].visible||!balls[j].visible)continue;let dx=balls[j].position.x-balls[i].position.x,dz=balls[j].position.z-balls[i].position.z,d=Math.hypot(dx,dz);if(d>0&&d<.0572){dx/=d;dz/=d;const impulse=(vel[i][0]-vel[j][0])*dx+(vel[i][1]-vel[j][1])*dz;if(impulse>0){vel[i][0]-=impulse*dx;vel[i][1]-=impulse*dz;vel[j][0]+=impulse*dx;vel[j][1]+=impulse*dz;}const overlap=(.0572-d)/2;balls[i].position.x-=dx*overlap;balls[i].position.z-=dz*overlap;balls[j].position.x+=dx*overlap;balls[j].position.z+=dz*overlap;}}
+    }
     // Hold the completed shot, then reset while cue is out of view at loop boundary.
   }
   cue.visible=false;
   function dispose(){const geometries=new Set(),materials=new Set(),textures=new Set();root.traverse(a=>{if(a.geometry)geometries.add(a.geometry);for(const m of (Array.isArray(a.material)?a.material:[a.material]).filter(Boolean)){materials.add(m);if(m.map)textures.add(m.map);}});textures.forEach(t=>t.dispose());geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());root.removeFromParent();}
-  return {root,update,dispose,shootingPoint,cue,get elapsed(){return activeElapsed;}};
+  return {root,update,dispose,shootingPoint,cue,get elapsed(){return activeElapsed;},get turn(){return Math.floor(activeElapsed/10)%2;}};
 }

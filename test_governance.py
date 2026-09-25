@@ -281,6 +281,12 @@ class GovernanceTests(unittest.TestCase):
             app.event(c, business, 'sales', 'started', '合成业务启动')
             self.assertIsNone(gov.select_next(c, app, cfg))
 
+    def test_zero_daily_limit_allows_business_and_background_after_usage(self):
+        with app.connect() as c:
+            meeting = app.new_task(c, '测试不限次数', '合成任务', 'product', 'meeting_report', source='每日AI例会')
+            for _ in range(65):app.event(c, meeting, 'product', 'started', '合成调用')
+            self.assertEqual(gov.select_next(c, app, dict(daily_limit=0))['id'], meeting)
+
     def test_normal_business_precedes_high_priority_background_and_lanes_are_fair(self):
         with app.connect() as c:
             item = operations.create(c, app, dict(title='合成学习高优先', owner='research', instruction='合成',

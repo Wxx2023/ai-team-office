@@ -260,7 +260,7 @@ def maybe_study(c,app):
  if not run:return
  if c.execute("SELECT 1 FROM study_cycles WHERE phase IN ('reading','review','summary')").fetchone():return
  if c.execute("SELECT count(*) FROM tasks WHERE status IN ('queued','running')").fetchone()[0]>=12:return
- if c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(app.now()[:10]+'%',)).fetchone()[0]>=cfg['daily_limit']:return
+ if cfg['daily_limit']>0 and c.execute("SELECT count(*) FROM events WHERE kind='started' AND created_at LIKE ?",(app.now()[:10]+'%',)).fetchone()[0]>=cfg['daily_limit']:return
  ident=app.innovation.start(c,app,'公开资料检索 '+run['id'],False)
  c.execute('UPDATE tasks SET title=?,instruction=instruction||? WHERE id=?',('行业资料学习与公司改进 · '+app.now()[:10],'\n结合本轮联网资料，明确来源、读取范围、对公司可能的价值及下一步验证；保留同事分歧，不把外部论文当成公司已掌握的技术。',ident))
  c.execute('UPDATE knowledge_runs SET study_task=? WHERE id=?',(ident,run['id']));app.set_setting(c,'knowledge_study_date',app.now()[:10])

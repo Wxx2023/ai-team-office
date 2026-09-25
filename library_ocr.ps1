@@ -1,4 +1,4 @@
-param([string]$Manifest,[string]$OutputPath)
+﻿param([string]$Manifest,[string]$OutputPath)
 $ErrorActionPreference='Stop'
 Add-Type -AssemblyName System.Runtime.WindowsRuntime
 $null=[Windows.Storage.StorageFile,Windows.Storage,ContentType=WindowsRuntime]
@@ -19,7 +19,7 @@ foreach ($item in $items) {
   $decoder=Await-Result ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
   $bitmap=Await-Result ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
   $result=Await-Result ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
-  $results+=@{file_id=$item.file_id;locator=$item.locator;text=$result.Text;error=''}
+  $results+=@{file_id=$item.file_id;locator=$item.locator;text=(($result.Lines | ForEach-Object { $_.Text }) -join "`n");error=''}
   $bitmap.Dispose();$stream.Dispose()
  } catch { $results+=@{file_id=$item.file_id;locator=$item.locator;text='';error=$_.Exception.Message} }
 }
