@@ -18,7 +18,7 @@ from pathlib import Path
 import tempfile
 import threading
 
-SECRET_KEYS = ('deepseek_api_key','connector_imap_password','typesafe_api_key')
+SECRET_KEYS = ('deepseek_api_key','connector_imap_password','typesafe_api_key','wechat_app_secret')
 _LOCK = threading.RLock()
 _ENTROPY = b'AI-Office/current-user-model-credentials/v1'
 _FORMAT = 'ai-office-windows-dpapi-v1'

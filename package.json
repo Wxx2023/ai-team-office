@@ -1,6 +1,6 @@
 {
   "name": "ai-team-office-development",
-  "version": "0.3.3-pilot.1",
+  "version": "0.4.0-dev.1",
   "private": true,
   "description": "Development-only browser QA tools for the AI team office",
   "engines": {
@@ -9,6 +9,7 @@
   "scripts": {
     "check:qa": "node --check qa_environment.cjs && node --check qa_pilot_ui.cjs",
     "test:unit": "node qa_environment.cjs unit",
+    "test:mobile-client": "node --test miniprogram/tests/test_mobile_client.cjs",
     "test:roundtrip": "node qa_environment.cjs roundtrip",
     "test:pilot-ui": "node qa_pilot_ui.cjs",
     "test:scene": "node --test test_scene_config.cjs && node test_office_motion.mjs && node test_desk_alignment.mjs",

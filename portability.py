@@ -19,7 +19,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 import inbox_backup
 
-APP_VERSION = '0.3.3-pilot.1'
+APP_VERSION = '0.4.0-dev.1'
 BACKUP_FORMAT = 3
 BUSINESS_TABLES = frozenset(('tasks', 'events', 'approvals', 'candidate_notes', 'notes',
     'ai_staff', 'staff_requests', 'office_meetings', 'meeting_versions', 'meeting_inputs',
@@ -32,7 +32,7 @@ BUSINESS_TABLES = frozenset(('tasks', 'events', 'approvals', 'candidate_notes', 
     'business_facts', 'business_workflows', 'workflow_steps', 'model_evaluations',
     'approval_sources', 'decision_notes', 'business_records', 'business_record_versions',
     'task_controls', 'task_policy_details', 'task_source_policies', 'task_actors',
-    'office_contacts', 'office_inbox', 'office_todos', 'office_interactions', 'office_contact_trash'))
+    'office_contacts', 'office_inbox', 'office_todos', 'office_interactions', 'office_contact_trash', 'mobile_audit'))
 LIBRARY_TABLES = frozenset(('library_files', 'library_chunks', 'library_reads'))
 SENSITIVE = re.compile(r'api[_-]?key|secret|password|credential|(?:^|_)token(?:$|_)', re.I)
 
@@ -50,7 +50,8 @@ def strip_instance_credentials(c):
         for (key,) in c.execute('SELECT key FROM settings').fetchall():
             if SENSITIVE.search(key):
                 c.execute('DELETE FROM settings WHERE key=?', (key,))
-    for name in ('office_sessions', 'office_login_failures', 'office_users'):
+    for name in ('office_sessions', 'office_login_failures', 'office_users',
+                 'mobile_invites', 'mobile_bindings', 'mobile_sessions', 'mobile_attempts', 'mobile_requests'):
         if name in tables:
             c.execute('DELETE FROM "' + name + '"')
     if 'office_access_config' in tables:

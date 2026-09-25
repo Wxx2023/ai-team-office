@@ -1,0 +1,32 @@
+{
+  "source": "https://github.com/phosphor-icons/core",
+  "license": "MIT",
+  "retrieved_at": "2026-09-25",
+  "files": {
+    "arrow-clockwise.svg": "4a78a777b692cb74826e3071ae7049cc0d3927e68a7b8272e7251b1760cd771f",
+    "arrow-right.svg": "e45bc4a12592b8723110db42c6deffdf177e4fe7704cf50324963fa0a59b2d74",
+    "arrow-up-right.svg": "44db5257b360ec04863eb6daaa41f220c8b714d23fb81403517d0a30acfda9f4",
+    "bell.svg": "439b02c746ff59945b6175c6d327113ca3f7a729a43d5bcafb278a0f11ee34b5",
+    "book-open.svg": "b38cdb3a15dcf00cfa4811e318b021e25c6a87b47acbb11888e16d107a5642da",
+    "briefcase.svg": "c908360aa8ffeff3b78be469066aa9faf7df2eda8f34a3596c44157dddc96453",
+    "calendar-blank.svg": "6268583ae0ea04e93fd24f1e70d47a8e8d79c88fc304af397b95b318980215d6",
+    "chart-line.svg": "8a432fac53ae887b1726a96462aa8ea285e714b8e480261751361e4d6b2b226f",
+    "chat-circle-dots.svg": "2af44e36757c90c999e070065ae61c495c66c8e88f43c5f07964dc3367cad60d",
+    "check-circle.svg": "e02a080c3d1a758de5c5fd41abd913dec4cffbc70fe1e9637dbf7ce35f377055",
+    "circles-three-plus.svg": "9714f15781125ac9ee1c646e246ce1f01cde913a68667a2b93053bdff7ef98eb",
+    "clock.svg": "b8c6c2899d2b9af48a55ba02ba6d7faf89b757915772dd24f5397f7b0d02aa5c",
+    "cube.svg": "7c0f13cb492d0dd212e48ab259dabec4627df32d71aa00ce31b3228c0f35112b",
+    "device-mobile.svg": "db1f74b205590c98d61f61dff7b1f702eddd5a9e15eec7d9681798054ccb757a",
+    "dots-three.svg": "ca4e748007101155641ec3041cd129bb03a8030d0eed16e313b9dd75e6beac77",
+    "files.svg": "bb4cec5fc4ae78d9bfc38378db6d991a4f9b89e0e58db97a95a083b68a4c5a9e",
+    "gear-six.svg": "2bb05ec80cc37505a3f21c74989dbb297ab8442a668f5ffbd6a8f7c1d5794c7b",
+    "magnifying-glass.svg": "f9fa2561978a9a3291e8ae0ebfcb651104f5069fade8f84871627bca68889cde",
+    "plus.svg": "d688feb9dd2e41c1721d6906a05a2a42e18cd774762fe706d72b2bdfd91cddc4",
+    "sliders-horizontal.svg": "1d937baa3bc51ec4052364edf30cf8991d550920534f5d413eb9f60535cc1916",
+    "squares-four.svg": "f70d6b20e08e028ab5b1714077681910a2431092cf7a23b82366ddaec554ab87",
+    "target.svg": "7a99698f0610001a199629de58b8df97f67020a65c808ab4af1969a6cc0142d8",
+    "tree-structure.svg": "b44cc8e3cfb16309ee80aa43bb581427d57796a702ddace498ba41ff0709c461",
+    "user-circle.svg": "5aee25838c1915058940900df322afc36b76f4ea7e48499c33603cf121258b2a",
+    "users.svg": "b3385e4c6aa03f7e16d1b03887c2cdff9900f5a7edbd5ea5176055938ccfb908"
+  }
+}

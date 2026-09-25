@@ -1,0 +1,15 @@
+{
+  "description": "企业 AI 团队 · 老板随身工作台",
+  "miniprogramRoot": "./",
+  "compileType": "miniprogram",
+  "appid": "wxdce8ba742025413d",
+  "projectname": "ai-team-office-mobile",
+  "setting": {
+    "urlCheck": true,
+    "es6": true,
+    "enhance": true,
+    "minified": true,
+    "postcss": true
+  },
+  "packOptions": { "ignore": [{"type":"folder","value":"tests"},{"type":"file","value":"README.md"}] }
+}

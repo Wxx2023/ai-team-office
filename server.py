@@ -26,6 +26,7 @@ import work_quality
 import portability
 import office_connectors as connectors
 import office_access as access
+import office_mobile as mobile
 
 ROOT=Path(__file__).resolve().parent
 SOURCE=ROOT.parent/'AI总裁办'
@@ -283,6 +284,8 @@ CREATE TABLE IF NOT EXISTS notes(id TEXT PRIMARY KEY,body TEXT NOT NULL,created_
   governance.init(c)
   connectors.init(c)
   access.init(c)
+  organizer.init(c)
+  mobile.init(c)
   c.executescript('CREATE TABLE IF NOT EXISTS task_actors(task_id TEXT PRIMARY KEY,user_id TEXT,public_only INTEGER); CREATE TABLE IF NOT EXISTS api_audit(id INTEGER PRIMARY KEY,actor TEXT,path TEXT,status INTEGER,created_at TEXT);')
   org.init(c,__import__(__name__))
   router.init(c)
@@ -1005,13 +1008,35 @@ class Handler(BaseHTTPRequestHandler):
   self.send_header('Content-Type',typ);self.send_header('Content-Length',str(length));self.send_header('Cache-Control','no-store');self.send_header('X-Content-Type-Options','nosniff');self.send_header('Referrer-Policy','no-referrer');self.send_header('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
   for k,v in (extra or {}).items():self.send_header(k,v)
   self.end_headers()
+ def mobile_api(self):
+  """Mobile credentials never inherit the local desktop's implicit admin mode."""
+  try:
+   body={}
+   if self.command=='POST':
+    if self.headers.get('Transfer-Encoding'):return self.reply(400,{'error':'不支持此传输格式'})
+    length=int(self.headers.get('Content-Length','0'))
+    if length<2 or length>50000:return self.reply(413,{'error':'请求大小不正确'})
+    if self.headers.get('Content-Type','').split(';')[0].strip().lower()!='application/json':return self.reply(415,{'error':'请使用 JSON 请求'})
+    body=json.loads(self.rfile.read(length))
+    if not isinstance(body,dict):return self.reply(400,{'error':'请求必须是对象'})
+   status,result=mobile.handle(__import__(__name__),self.command,self.path,body,dict(self.headers.items()),self.client_address[0])
+   return self.reply(status,result)
+  except (ValueError,TypeError,json.JSONDecodeError):return self.reply(400,{'error':'请求格式不正确'})
+  except Exception:return self.reply(500,{'error':'手机端服务暂不可用，请稍后重试'})
  def do_GET(self):
   if not self.allowed():return self.reply(403,{'error':'仅允许本机访问'})
   parsed=urlparse(self.path)
+  if parsed.path.startswith('/api/mobile/v1/'):return self.mobile_api()
   if parsed.path=='/api/access/session':
    with connect() as c:enabled=access.snapshot(c)['enabled']
    return self.reply(200,{'enabled':enabled,'user':self.current_user(),'csrf':TOKEN,'instance_fingerprint':hashlib.sha256(str(DATA.resolve()).encode('utf-8')).hexdigest()})
   if parsed.path.startswith('/api/') and not self.authorize_api(parsed.path):return
+  if parsed.path=='/api/mobile/devices':
+   with connect() as c:
+    result=mobile.admin_snapshot(c,__import__(__name__))
+    cfg={r['key']:json.loads(r['value']) for r in c.execute("SELECT key,value FROM settings WHERE key IN ('wechat_app_id','mobile_api_base')")}
+   result['configuration']={'app_id':cfg.get('wechat_app_id',''),'public_base_url':cfg.get('mobile_api_base',''),'secret_configured':bool(os.environ.get('WECHAT_APP_SECRET') or secret_store.load(DATA,'wechat_app_secret')),'development_enabled':os.environ.get('AI_OFFICE_MOBILE_DEV')=='1'}
+   return self.reply(200,result)
   if parsed.path=='/api/state':
    data=snapshot()
    if self.user['role']!='admin':
@@ -1081,6 +1106,9 @@ class Handler(BaseHTTPRequestHandler):
  def do_POST(self):
   global SOURCE
   REQUEST_CONTEXT.actor='anonymous'
+  if urlparse(self.path).path.startswith('/api/mobile/v1/'):
+   if not self.allowed():return self.reply(403,{'error':'请通过已配置的手机服务入口访问'})
+   return self.mobile_api()
   if not self.allowed() or self.headers.get('X-Office-Token')!=TOKEN:return self.reply(403,{'error':'请刷新本机页面后重试'})
   origin=self.headers.get('Origin')
   if origin and origin not in [f'http://127.0.0.1:{PORT}',f'http://localhost:{PORT}']:return self.reply(403,{'error':'不允许跨站操作'})
@@ -1100,6 +1128,25 @@ class Handler(BaseHTTPRequestHandler):
     return self.reply(200,{'ok':True},{'Set-Cookie':f'{access.COOKIE_NAME}=; HttpOnly; SameSite=Strict; Path=/; Max-Age=0'})
    if path=='/api/access/config':
     with LOCK,connect() as c:result=access.configure(c,b,now)
+    return self.reply(200,result)
+   if path in ('/api/mobile/invites','/api/mobile/revoke','/api/mobile/config'):
+    with LOCK,connect() as c:
+     if not company_profile.public(c,__import__(__name__))['initialized']:raise ValueError('请先完成企业初始化')
+     if path=='/api/mobile/config':
+      app_id=b.get('app_id','')
+      if not isinstance(app_id,str) or not re.fullmatch(r'wx[0-9a-fA-F]{16}',app_id):raise ValueError('请填写有效的微信小程序 AppID')
+      base=b.get('public_base_url','')
+      if not isinstance(base,str):raise ValueError('服务地址格式不正确')
+      url=urlparse(base)
+      if url.scheme!='https' or not url.hostname or url.username or url.password or url.query or url.fragment or url.path not in ('','/') or url.port not in (None,443) or not re.fullmatch(r'(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}',url.hostname):raise ValueError('请填写独立 HTTPS API 域名，例如 https://api.example.com')
+      key=b.get('app_secret','')
+      if not isinstance(key,str) or len(key)>256:raise ValueError('AppSecret 格式不正确')
+      if key:secret_store.save(DATA,'wechat_app_secret',key.strip())
+      set_setting(c,'wechat_app_id',app_id);set_setting(c,'mobile_api_base',base.rstrip('/'))
+      event(c,None,'chief','mobile_config','已更新小程序服务配置；密钥不写入业务数据库')
+      result={'ok':True}
+     elif path=='/api/mobile/invites':result=mobile.create_invite(c,__import__(__name__),b,self.user['id'])
+     else:result=mobile.revoke(c,__import__(__name__),b,self.user['id'])
     return self.reply(200,result)
    if path=='/api/company/profile':
     with LOCK,connect() as c:

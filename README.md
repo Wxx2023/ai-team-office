@@ -2,7 +2,7 @@
 
 本机运行的企业资料与 AI 协作工作台。支持岗位分工、内部讨论、公司知识库、项目晨报、会议、文稿交付及人工验收。
 
-当前版本：`0.3.3-pilot.1`。首批试点采用一家企业一个独立实例、本机运行的部署方式；可选管理员、公开任务操作员和运行观察员账号。知识与工作流程模板目前面向新材料、工业品。
+当前开发版本：`0.4.0-dev.1`（微信小程序接入开发版）；已发布的客户试点包仍为 `0.3.3-pilot.1`。首批试点采用一家企业一个独立实例、本机运行的部署方式；可选管理员、公开任务操作员和运行观察员账号。知识与工作流程模板目前面向新材料、工业品。
 
 ## 运行
 
@@ -71,12 +71,28 @@ Git 仓库不替代业务备份。项目重建后需另行恢复原始资料和�
 - [30天试点验收表](商业化交付/试点验收表.md)
 - [第三方组件与素材说明](THIRD_PARTY_NOTICES.md)
 
-创建不含企业数据的标准试点包：
+创建不含企业数据的当前开发包（不会修改已发布的 0.3.3 客户版）：
 
 ```powershell
-.\.venv\Scripts\python.exe build_pilot_package.py --out "..\商业试点交付包\企业AI团队工作台-0.3.3-pilot.1.zip"
+.\.venv\Scripts\python.exe build_pilot_package.py --out "..\商业试点交付包\企业AI团队工作台-0.4.0-dev.1.zip"
 ```
 
 目标 ZIP 必须尚不存在。标准包包含当前有来源与许可记录的三维办公室、两个 Rocketbox 人物及同源纹理，排除旧 Xbot 和原始制作素材。用 `--without-3d` 可构建员工列表版。发布包有文件哈希，安装前运行 `preflight.py`；升级使用 `upgrade_pilot.py` 先生成候选与回退副本，核对后再切换。
 
 恢复命令帮助：`python restore_pilot.py --help`。恢复只接受全新或空的运行数据目录，并关闭自动化。原始公司文件另行备份。当前 GitHub 仓库按私有项目管理，不授予对外开源或第三方素材再分发许可。
+
+## 微信小程序开发版
+
+原生工程位于 `miniprogram/`，由微信开发者工具导入；当前小程序 AppID 为 `wxdce8ba742025413d`。移动接口使用独立 Bearer 会话，电脑管理员在 `/mobile-access.html` 配置服务并生成一次性绑定码。开发配对必须显式设置 `AI_OFFICE_MOBILE_DEV=1` 并通过本机请求；正式微信绑定需要服务器端配置 AppSecret。
+
+- [实施计划与验收边界](docs/miniprogram/PLAN.md)
+- [微信开发者工具与账号接入](docs/miniprogram/WECHAT_SETUP.md)
+- [域名、服务器与部署步骤](docs/miniprogram/DEPLOYMENT.md)
+
+`api.xianxiao.wang` 为计划使用的接口域名。截至 2026-09-26，云服务器程序和证书已安装，同运行账号的证书加载、正常系统校验的本机 HTTPS 握手及本次在线吊销检查通过；网站 ICP 和小程序备案仍在审核，公网入口尚未启用，真实微信登录与正式发布尚未验收。最新进度见[部署记录](artifacts/云部署实证-2026-09-25.md)。本版不能把现有桌面全部接口直接暴露公网；订阅通知、共享多租户及手机文件上传尚不在已验证交付范围。
+
+本机隔离预览运行 `python run_mobile_dev.py`，打开输出的 8877 地址；其中预置材料均明确标为虚构，AI 工作引擎不启动。已有 8765 业务实例与开发实例分开。
+
+客户端测试：`npm run test:mobile-client`。使用已安装微信官方编译器验证 WXML / WXSS：`python qa_miniprogram.py --wechat-resources "开发者工具安装目录/resources"`；若 Node 不在 PATH 中，另传 `--node`。编译通过不代表已通过真机验收或微信审核。
+
+可用 `python build_miniprogram_package.py --out "小程序开发源码-0.4.0-dev.1.zip"` 生成独立源码包；明确排除私人配置、测试、会话和运行数据，包含逐文件 SHA-256 清单。该包不含 Python 后台，须另配同版本后台开发包。

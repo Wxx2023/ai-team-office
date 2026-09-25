@@ -23,13 +23,13 @@ COOKIE_NAME = 'office_session'
 
 # These GET endpoints require the server's role-aware sanitisation before use.
 SHARED_READ = frozenset(('/api/state', '/api/access/session'))
-SENSITIVE_READ = frozenset(('/api/organizer','/api/organizer/file','/api/export', '/api/hr', '/api/candidates', '/api/library-file',
+SENSITIVE_READ = frozenset(('/api/mobile/devices','/api/organizer','/api/organizer/file','/api/export', '/api/hr', '/api/candidates', '/api/library-file',
     '/api/library-search', '/api/deliverable', '/api/notes', '/api/logs', '/api/access',
     '/api/connectors/status', '/api/connectors/items', '/api/governance/records',
     '/api/health', '/api/knowledge-search'))
 OPERATOR_WRITE = frozenset(('/api/tasks',))
 SHARED_WRITE = frozenset(('/api/access/logout',))
-ADMIN_WRITE = frozenset(('/api/organizer/contact-delete','/api/organizer/contact-restore','/api/organizer/upload','/api/organizer/contact','/api/organizer/interaction','/api/organizer/category','/api/organizer/todo','/api/jev/status', '/api/jev/recommend', '/api/company/profile', '/api/usage/config', '/api/settings',
+ADMIN_WRITE = frozenset(('/api/mobile/invites','/api/mobile/revoke','/api/mobile/config','/api/organizer/contact-delete','/api/organizer/contact-restore','/api/organizer/upload','/api/organizer/contact','/api/organizer/interaction','/api/organizer/category','/api/organizer/todo','/api/jev/status', '/api/jev/recommend', '/api/company/profile', '/api/usage/config', '/api/settings',
     '/api/governance/triage', '/api/governance/assign', '/api/governance/record',
     '/api/governance/policy', '/api/governance/task-policy', '/api/operations/from-approval',
     '/api/operations/review', '/api/operations/update', '/api/lesson', '/api/lesson-review',

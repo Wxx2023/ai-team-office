@@ -1,0 +1,79 @@
+{
+  "library": "Phosphor Icons",
+  "source": "https://github.com/phosphor-icons/core",
+  "license": "MIT",
+  "assets": [
+    {
+      "name": "squares-four",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/squares-four.svg"
+    },
+    {
+      "name": "plus",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/plus.svg"
+    },
+    {
+      "name": "users-three",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/users-three.svg"
+    },
+    {
+      "name": "user-circle",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/user-circle.svg"
+    },
+    {
+      "name": "calendar-blank",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/calendar-blank.svg"
+    },
+    {
+      "name": "arrow-up-right",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/arrow-up-right.svg"
+    },
+    {
+      "name": "arrow-left",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/arrow-left.svg"
+    },
+    {
+      "name": "caret-right",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/caret-right.svg"
+    },
+    {
+      "name": "magnifying-glass",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/magnifying-glass.svg"
+    },
+    {
+      "name": "sliders-horizontal",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/sliders-horizontal.svg"
+    },
+    {
+      "name": "clock",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/clock.svg"
+    },
+    {
+      "name": "check-circle",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/check-circle.svg"
+    },
+    {
+      "name": "file-text",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/file-text.svg"
+    },
+    {
+      "name": "briefcase",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/briefcase.svg"
+    },
+    {
+      "name": "video-camera",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/video-camera.svg"
+    },
+    {
+      "name": "trash",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/trash.svg"
+    },
+    {
+      "name": "arrows-clockwise",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/arrows-clockwise.svg"
+    },
+    {
+      "name": "dots-three",
+      "url": "https://raw.githubusercontent.com/phosphor-icons/core/main/assets/regular/dots-three.svg"
+    }
+  ]
+}

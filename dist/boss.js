@@ -13,12 +13,12 @@ window.OfficeBoss=(()=>{
  const empty=t=>`<p class="empty">${e(t)}</p>`;
  const btn=(v,t)=>`<button class="button compact" data-view="${v}">${t}</button>`;
  const panel=(t,body,action='')=>`<section class="panel"><div class="panel-head"><h2>${t}</h2>${action}</div><div class="panel-body">${body}</div></section>`;
- let mode='boss',theme='light',key='',resultQuery='',resultFilter='all',decisionPage=0,learningPage=0,lastNav='';
+ let mode='boss',theme='dark',key='',resultQuery='',resultFilter='all',decisionPage=0,learningPage=0,lastNav='';
  function initialize(s){
   const k='ai-office:boss:'+s.company?.profile_id;if(key===k)return;key=k;
-  try{const p=JSON.parse(localStorage.getItem(k)||'{}');mode=p.mode==='advanced'?'advanced':'boss';theme=p.theme==='dark'?'dark':'light';}catch{}
+  try{const p=JSON.parse(localStorage.getItem(k)||'{}');mode=p.visual_revision==='carbon-1'&&p.mode==='advanced'?'advanced':'boss';theme=p.visual_revision==='carbon-1'&&p.theme==='light'?'light':'dark';}catch{}
  }
- function prefs(p){if(p.mode)mode=p.mode;if(p.theme)theme=p.theme;try{localStorage.setItem(key,JSON.stringify({mode,theme}))}catch{}}
+ function prefs(p){if(p.mode)mode=p.mode;if(p.theme)theme=p.theme;try{localStorage.setItem(key,JSON.stringify({mode,theme,visual_revision:'carbon-1'}))}catch{}}
  function navigation(s,view){
   initialize(s);document.body.dataset.experience=mode;document.body.dataset.theme=theme;
   const main=[['today','今日'],['delegate','交办'],['progress','进展'],['results','成果'],['people','团队']];
@@ -26,7 +26,7 @@ window.OfficeBoss=(()=>{
   const advanced=[['operations','执行中心'],['team','运行设置'],['tasks','全部任务'],['hr','人事资料'],['projects','项目原始记录'],['business','业务证据'],['quality','权限与运行质量'],['company','企业设置与用量']];
   const nav=document.querySelector('#nav');if(!nav)return;
   const signature=[key,mode,theme,view].join('|');if(signature===lastNav)return;lastNav=signature;
-  nav.innerHTML=main.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')+`<details class="boss-more" ${extra.some(([v])=>v===view)||mode==='advanced'?'open':''}><summary>更多工作</summary>${extra.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')}</details>`+(mode==='advanced'?`<div class="nav-caption">管理与高级功能</div>${advanced.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')}`:'')+`<button data-boss-mode="${mode==='boss'?'advanced':'boss'}">${mode==='boss'?'切换管理模式':'返回老板模式'}</button><button data-boss-theme="${theme==='light'?'dark':'light'}">${theme==='light'?'深色外观':'浅色外观'}</button><span id="approval-count" hidden></span>`;
+  nav.innerHTML=main.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')+`<details class="boss-more" ${mode==='advanced'?'open':''}><summary>更多工作</summary>${extra.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')}</details>`+(mode==='advanced'?`<div class="nav-caption">管理与高级功能</div>${advanced.map(([v,n])=>`<button class="${v===view?'active':''}" data-view="${v}">${n}</button>`).join('')}`:'')+`<button data-boss-mode="${mode==='boss'?'advanced':'boss'}">${mode==='boss'?'切换管理模式':'返回老板模式'}</button><button data-boss-theme="${theme==='light'?'dark':'light'}">${theme==='light'?'深色外观':'浅色外观'}</button><span id="approval-count" hidden></span>`;
  }
  function pools(s){
   const all=list(s.governance?.decisions?.groups).map(g=>g.learning_only!==undefined?g:{...g,learning_only:g.items.every(a=>{const origins=[a.task_id,...list(a.sources).map(x=>x.task_id)];return a.kind==='internal'&&origins.every(id=>{const t=list(s.tasks).find(t=>t.id===id);return t&&(['study','study_review'].includes(t.kind)||['公司自主学习','员工互评'].includes(t.source))})})});return{business:all.filter(g=>!g.learning_only),learning:all.filter(g=>g.learning_only),all};

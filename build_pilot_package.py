@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 import sys
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import zipfile
 from portability import APP_VERSION
 
@@ -18,8 +18,9 @@ MODULES=('server.py','launch.py','model_router.py','company_profile.py','secret_
 WEB=('index.html','app.js','style.css','operations.js','operations.css','pilot.js','favicon.svg')
 # Explicit integration allowlist. Referenced missing files fail the release; no glob
 # can accidentally copy local data, secrets, ad-hoc scripts or test fixtures.
-INTEGRATION_MODULES=('office_organizer.py','jev_router.py','office_governance.py','model_policy.py','delivery_quality.py','office_connectors.py','office_access.py','work_quality.py')
-INTEGRATION_WEB=('organizer.html','organizer.js','organizer.css','jev.js','governance.js','governance.css','access.js','boss.js','boss.css','commercial-guide.html')
+INTEGRATION_MODULES=('office_organizer.py','office_mobile.py','run_mobile_dev.py','jev_router.py','office_governance.py','model_policy.py','delivery_quality.py','office_connectors.py','office_access.py','work_quality.py')
+INTEGRATION_WEB=('mobile-access.html','mobile-access.js','organizer.html','organizer.js','organizer.css','jev.js','governance.js','governance.css','access.js','boss.js','boss.css','commercial-guide.html','liquid-ui.css','liquid-ui.js','liquid-cover-dawn.svg','liquid-cover-ocean.svg','liquid-cover-dusk.svg','workspace.css','workspace.js','workspace-chief.png')
+WORKSPACE_ICONS=('squares-four','users','chat-circle-dots','calendar-blank','check-circle','plus','arrow-up-right','arrow-right','magnifying-glass','sliders-horizontal','bell','gear-six','dots-three','files','target','arrow-clockwise','user-circle','briefcase','circles-three-plus','book-open','chart-line','clock','device-mobile','tree-structure','cube')
 SCENE=('meeting-panel.js','meeting-panel.css','brand-wall.js','billiard-room.js','leisure-routes.js','architectural-materials.js','realistic-props.js','campus.js','fullscreen.js','human-rig.js','office3d.js','label-layout.js','scene-config.js',
        'scene-controls.css','scene-controls.js','static-furniture.js')
 VENDOR=('three.module.js','OrbitControls.js','GLTFLoader.js','SkeletonUtils.js','BufferGeometryUtils.js',
@@ -89,7 +90,7 @@ def check_runtime_imports(files):
    imported=([alias.name.split('.')[0] for alias in node.names] if isinstance(node,ast.Import)
              else [node.module.split('.')[0]] if isinstance(node,ast.ImportFrom) and node.module else [])
    for module in imported:
-    if module not in known and module+'.py' not in files:
+    if module not in known and module+'.py' not in files and str(PurePosixPath(name).parent/(module+'.py')) not in files:
      raise ValueError('交付缺少运行模块或未声明依赖：'+module+'（引用于 '+name+'）')
 
 def build(destination, *, office_3d=True):
@@ -101,6 +102,15 @@ def build(destination, *, office_3d=True):
   files[name]=(ROOT/name).read_bytes()
  for name in INTEGRATION_WEB:
   files['dist/'+name]=(ROOT/'dist'/name).read_bytes()
+ for name in (*[name+'.svg' for name in WORKSPACE_ICONS],'LICENSE.txt','SOURCE.json'):
+  files['dist/workspace-icons/'+name]=(ROOT/'dist/workspace-icons'/name).read_bytes()
+ # Include task-registration dependencies. The fixed Junyu ACL/setup helpers
+ # remain server-specific operations files, outside the generic customer package.
+ for name in ('prepare_instance.py','run_instance.py','probe_https.py','Register-InstanceTasks.ps1','Bootstrap-TencentWindows.ps1',
+              'ServiceSetup.Common.ps1','Test-ServicePreflight.ps1','stage_manual_tls.py'):
+  files['deploy/windows/'+name]=(ROOT/'deploy/windows'/name).read_bytes()
+ for name in ('DEPLOYMENT.md','HOSTING_OPTIONS.md','PLAN.md','WECHAT_SETUP.md'):
+  files['docs/miniprogram/'+name]=(ROOT/'docs/miniprogram'/name).read_bytes()
  if office_3d:files.update(scene_files())
  files['library_ocr.ps1']=(ROOT/'library_ocr.ps1').read_bytes()
  files['THIRD_PARTY_NOTICES.md']=(ROOT/'THIRD_PARTY_NOTICES.md').read_bytes()

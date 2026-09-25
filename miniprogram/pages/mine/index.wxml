@@ -1,0 +1,15 @@
+<office-effects id="officeEffects" title="我的公司" bindmotionchange="onVisualMode" bindready="onEffectsReady"/>
+<view class="page">
+  <view class="hero"><view class="eyebrow">企业工作空间</view><view class="title" style="margin-top:14rpx">我的工作台</view></view>
+  <view wx:if="{{!bound}}" class="card green"><view class="card-title">让你的 AI 团队随时在身边</view><view class="body">绑定企业后，查看同一套任务、客户和会议资料。</view><view class="actions"><button bindtap="login">绑定公司</button></view></view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <block wx:if="{{bound}}">
+    <view class="card green"><view class="eyebrow gold">COMPANY WORKSPACE</view><view class="card-title" style="margin-top:20rpx">{{company.name||'企业工作台'}}</view><view class="line" ></view><view class="row"><text>{{user.device_name||'当前设备'}}</text><text class="badge">{{canWrite?'可交办与验收':'只读访问'}}</text></view><view class="small" style="margin-top:14rpx">绑定有效期至 {{expires}}</view><view wx:if="{{development}}" class="small">当前为开发工具调试连接</view></view>
+    <view class="card"><view class="menu-item row" bindtap="contacts"><view><view class="card-title">客户与朋友</view><view class="small">查档案 · 记沟通 · 回收站</view></view><image class="chevron" src="/assets/phosphor/caret-right-white.png"/></view><view wx:if="{{canWrite}}" class="menu-item row" bindtap="inbox"><view><view class="card-title">资料与待办</view><view class="small">查看已归档文件和待办草稿</view></view><image class="chevron" style="transform:rotate({{showInbox?90:0}}deg)" src="/assets/phosphor/caret-right-white.png"/></view><view class="menu-item row" bindtap="login"><view><view class="card-title">公司与设备绑定</view><view class="small">重新绑定或切换企业服务</view></view><image class="chevron" src="/assets/phosphor/caret-right-white.png"/></view></view>
+    <view wx:if="{{showInbox}}" class="card"><view wx:if="{{inboxLoading}}" class="small">正在读取资料目录…</view><view class="section-title">待办草稿</view><view class="empty" wx:if="{{!todos.length&&!inboxLoading}}">当前没有返回待办草稿。</view><view wx:for="{{todos}}" wx:key="id" class="menu-item"><view>{{item.title}}</view><view class="small">{{item.owner||'负责人待确认'}} · {{item.due||'期限待确认'}} · {{item.statusLabel}}</view></view><view class="section-title" style="margin-top:28rpx">资料收件箱</view><view class="empty" wx:if="{{!files.length&&!inboxLoading}}">当前没有返回归档文件。</view><view wx:for="{{files}}" wx:key="id" class="menu-item"><view>{{item.name}}</view><view class="small">{{item.category||'待分类'}}</view></view><view class="notice">手机端本版显示目录与草稿，上传、下载附件和修改待办请在电脑端完成。</view></view>
+    <view class="card"><view class="label">当前服务</view><text class="mono" selectable>{{origin}}</text><view class="line"></view><view class="small">模型账号、资料授权、员工管理和正式对外审批在电脑端配置。通知与语音交办尚未接入，本版请使用文字交办和手动查看。</view></view>
+    <button class="danger" bindtap="logout" loading="{{busy}}" disabled="{{busy}}">退出当前设备</button>
+  </block>
+  <button class="link nav-link" bindtap="privacy">数据与隐私说明</button>
+  <view class="footer">企业 AI 团队 · 小程序开发版 0.1.0</view>
+</view>

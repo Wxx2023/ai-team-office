@@ -1,0 +1,9 @@
+<view class="nav-space" style="height:{{navBottom}}px"></view>
+<view class="office-nav {{scrolled?'scrolled':''}} {{enabled?'micro-motion':''}}" style="padding-top:{{navTop}}px;height:{{navBottom}}px">
+ <view class="nav-content" style="width:{{titleWidth}}px;height:{{navHeight-12}}px">
+  <button wx:if="{{canBack}}" class="nav-icon" bindtap="back" aria-label="返回上一页"><image src="/assets/phosphor/arrow-left-white.png"/></button>
+  <image wx:else class="brand-icon" src="/assets/phosphor/squares-four-lime.png"/>
+  <view class="nav-title">{{title}}</view>
+  <button class="mode" bindtap="toggle" aria-label="切换简洁模式与轻反馈">{{enabled?'轻反馈':'简洁'}}</button>
+ </view>
+</view>

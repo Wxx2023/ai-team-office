@@ -1,0 +1,15 @@
+<office-effects floating="{{false}}" id="officeEffects" title="交付与验收" bindmotionchange="onVisualMode" bindready="onEffectsReady"/>
+<view class="page">
+  <view class="hero"><view class="eyebrow">交办与成果</view><view class="title" style="margin-top:16rpx">交办详情</view></view>
+  <view wx:if="{{!bound}}" class="card"><view>请重新绑定后查看此任务。</view><view class="actions"><button class="primary" bindtap="login">绑定公司</button></view></view>
+  <view wx:if="{{error}}" class="error">{{error}}</view><view wx:if="{{loading}}" class="small">正在获取最新成果…</view>
+  <block wx:if="{{bound&&task}}">
+    <view class="card"><view class="row"><view class="card-title grow">{{task.title}}</view><view class="badge">{{task.statusLabel}}</view></view><view class="small" style="margin-top:20rpx">更新于 {{task.updatedLabel}}</view><view class="body muted" wx:if="{{task.summary}}">{{task.summary}}</view><view wx:if="{{task.error}}" class="notice">{{task.error}}</view></view>
+    <view wx:if="{{operation}}" class="card"><view class="section-title">交付约定</view><view class="label" style="margin-top:22rpx">交付内容</view><view class="report">{{operation.deliverable}}</view><view class="line"></view><view class="label">验收标准</view><view class="report">{{operation.acceptance}}</view></view>
+    <view class="section"><text class="section-title">实际成果</text><button class="link" bindtap="load" disabled="{{loading||busy}}">刷新版本</button></view>
+    <view wx:if="{{task.report_truncated}}" class="notice">当前仅展示前 30,000 个字符，全文共 {{task.report_total_chars}} 个字符。{{task.report_notice||'请回电脑阅读全文后验收；手机可根据已读片段提出退回意见。'}}</view>
+    <view class="card" wx:if="{{task.report}}"><text class="report" selectable>{{task.report}}</text></view><view wx:else class="empty">当前尚未提交可阅读的成果。</view>
+    <view class="section"><text class="section-title">资料依据</text></view><view class="notice">{{sourcesNote}}</view><view class="card" wx:if="{{sources.length}}"><view wx:for="{{sources}}" wx:key="index" class="menu-item"><view>{{item.title||item.name||item.source||'资料来源'}}</view><view wx:if="{{item.excerpt||item.detail}}" class="body small">{{item.excerpt||item.detail}}</view><text wx:if="{{item.url}}" class="mono" selectable>{{item.url}}</text></view></view><view wx:else class="empty">服务尚未提供可核对的来源清单，请审阅成果中的来源和缺口说明。</view>
+    <view wx:if="{{canWrite&&operation&&(canAccept||canRework)}}" class="card"><view class="section-title">我的验收</view><view class="field" style="margin-top:22rpx"><textarea class="textarea short" maxlength="2000" value="{{note}}" bindinput="input" placeholder="填写验收意见；退回时请具体说明需要补充的内容。" disabled="{{busy}}"/></view><view class="actions"><button wx:if="{{canRework}}" data-action="rework" bindtap="review" disabled="{{busy}}">退回补充</button><button wx:if="{{canAccept}}" class="primary" data-action="accept" bindtap="review" loading="{{busy}}" disabled="{{busy}}">验收通过</button></view><view class="small" style="margin-top:18rpx">验收绑定当前成果版本。若成果更新，请刷新后重新阅读。</view></view>
+  </block>
+</view>

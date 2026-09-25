@@ -61,10 +61,10 @@ async function api(path,body){
 async function refresh(renderAll=true){
   try{
     const session=await api('/api/access/session');
-    if(session.enabled&&!session.user){state={csrf:session.csrf};if(!$('#access-login-form'))$('#content').innerHTML=window.OfficeAccess.login();$('#runtime').textContent='需要登录';$('#nav').style.display='none';return;}
+    if(session.enabled&&!session.user){window.OfficeWorkspace?.clearShell();window.OfficePilot?.brand({});selectedTask=null;state={csrf:session.csrf};if(!$('#access-login-form'))$('#content').innerHTML=window.OfficeAccess.login();$('#runtime').textContent='需要登录';$('#nav').style.display='none';return;}
     const nextState=await api('/api/state');
     $('#nav').style.display=nextState.session_user?.role==='admin'?'':'none';
-    if(nextState.session_user&&nextState.session_user.role!=='admin'){const changed=state?.session_user?.id!==nextState.session_user.id;state=nextState;window.OfficePilot.brand(state);if(renderAll||changed)$('#content').innerHTML=window.OfficeAccess.workspace(state);$('#runtime').textContent='已登录 · 受限工作空间';return;}
+    if(nextState.session_user&&nextState.session_user.role!=='admin'){window.OfficeWorkspace?.clearShell();selectedTask=null;const changed=state?.session_user?.id!==nextState.session_user.id;state=nextState;window.OfficePilot.brand(state);if(renderAll||changed)$('#content').innerHTML=window.OfficeAccess.workspace(state);$('#runtime').textContent='已登录 · 受限工作空间';return;}
     const officeKey=officeSignature(nextState);
     const officeChanged=officeKey!==officeRenderKey||!officeOnline;
     officeOnline=true;state=nextState;state.online=true;
@@ -79,7 +79,7 @@ async function refresh(renderAll=true){
     if(bad.length&&state.company?.initialized!==false)$('#notice').textContent='已登记资料读取异常：'+bad.map(x=>x.label).join('、')+'。相关看板内容可能不完整，请到“AI团队 → 运行与维护”查看。';
     $('#runtime').textContent=state.engine.blocked_until?('额度受限 · 暂停至 '+fmt(state.engine.blocked_until)):(state.engine.daily_limit_reached&&!state.engine.active_task?'今日调用已达上限 · 排队待续':(state.settings.enabled?(state.engine.active_task?'AI正在处理任务':'已值班 · 等待任务'):'AI已暂停'));
     if($('#approval-count'))$('#approval-count').textContent=state.approvals.filter(a=>a.status==='pending').length;
-    if(renderAll&&(view!=='today'||window.OfficeBoss?.mode==='boss'||officeChanged))render();
+    if(renderAll&&!document.activeElement?.closest('#ws-contact-search')&&(view!=='today'||window.OfficeBoss?.mode==='boss'||officeChanged))render();
     if(!linkedTaskOpened&&typeof URLSearchParams!=='undefined'){
       const linked=new URLSearchParams(location.search||'').get('task');
       if(linked&&state.tasks.some(t=>t.id===linked)){linkedTaskOpened=true;showTask(linked);}
@@ -423,11 +423,12 @@ function legacyApprovals(){
 function approvals(){if(window.OfficeBoss?.mode==='boss')return window.OfficeBoss.decisions(state);return window.OfficeGovernance.decisions(state)+`<details class="panel"><summary class="panel-body">原始列表、批量操作与历史记录</summary><div class="panel-body">${legacyApprovals()}</div></details>`}
 function render(){
   if(!state?.roles)return;
-  if(state.session_user&&state.session_user.role!=='admin'){$('#content').innerHTML=window.OfficeAccess.workspace(state);return;}
+  if(state.session_user&&state.session_user.role!=='admin'){window.OfficeWorkspace?.clearShell();$('#content').innerHTML=window.OfficeAccess.workspace(state);return;}
   window.OfficeBoss?.navigation(state,view);
+  window.OfficeWorkspace?.shell(state,view);
   $('#page-name').textContent=names[view];
   document.querySelectorAll('#nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
-  $('#content').innerHTML=({today:()=>window.OfficeBoss?.mode==='boss'?window.OfficeBoss.today(state):today(),delegate:()=>window.OfficeBoss.delegate(state),progress:()=>window.OfficeBoss.progress(state),results:()=>window.OfficeBoss.results(state),people:()=>window.OfficeBoss.people(state),learning:()=>window.OfficeBoss.learning(state),onboarding:()=>window.OfficeBoss.onboarding(state),operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state),business:()=>window.OfficeGovernance.business(state),quality:()=>window.OfficeGovernance.controls(state)}[view]||today)();
+  $('#content').innerHTML=({today:()=>window.OfficeWorkspace?window.OfficeWorkspace.today(state):(window.OfficeBoss?.mode==='boss'?window.OfficeBoss.today(state):today()),delegate:()=>window.OfficeBoss.delegate(state),progress:()=>window.OfficeBoss.progress(state),results:()=>window.OfficeBoss.results(state),people:()=>window.OfficeBoss.people(state),learning:()=>window.OfficeBoss.learning(state),onboarding:()=>window.OfficeBoss.onboarding(state),operations,team,tasks,hr,projects,ask,approvals,library,company:()=>window.OfficePilot.render(state),business:()=>window.OfficeGovernance.business(state),quality:()=>window.OfficeGovernance.controls(state)}[view]||today)();
   mountOffice3D();
   if(view==='today')officeRenderKey=officeSignature(state)
 }
@@ -685,6 +686,7 @@ document.addEventListener('toggle',e=>{if(e.target.id==='office-fold'){officeFol
 
 function bossDialog(title,html){selectedTask=null;$('#detail-dialog').classList.add('boss-drawer');$('#detail-title').textContent=title;$('#detail-body').innerHTML=html;if(!$('#detail-dialog').open)$('#detail-dialog').showModal();}
 async function bossClick(b){
+ if(window.OfficeWorkspace?.click(b)){render();return true;}
  if(!window.OfficeBoss)return false;
  if(b.dataset.bossLearningPage!==undefined){window.OfficeBoss.setLearningPage(Number(b.dataset.bossLearningPage));render();window.scrollTo?.({top:0});return true}
  if(b.dataset.bossPage!==undefined){window.OfficeBoss.setDecisionPage(Number(b.dataset.bossPage));render();window.scrollTo?.({top:0});return true}
@@ -699,6 +701,7 @@ async function bossClick(b){
  return false;
 }
 async function bossSubmit(f,data){
+ if(window.OfficeWorkspace?.submit(f)){render();return true;}
  if(f.id==='boss-results-filter'){window.OfficeBoss.setResultFilter(data.query,data.filter);render();return true}
  if(f.id==='boss-delegate-form'){const d=window.OfficeBoss.draft(data);$('#boss-task-preview').innerHTML=window.OfficeBoss.preview(d,state);$('#boss-task-preview').scrollIntoView({block:'start',behavior:'smooth'});return true}
  if(f.id==='boss-confirm-task'){if(data.due_at)data.due_at+=':00+08:00';await api('/api/operations',data);await refresh(false);navigate('progress');toast('已交办内部任务，成果提交后可验收');return true}

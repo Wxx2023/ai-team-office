@@ -1,0 +1,16 @@
+<office-effects id="officeEffects" title="我的 AI 团队" bindmotionchange="onVisualMode" bindready="onEffectsReady"/>
+<view class="page">
+  <view class="hero"><view class="eyebrow">团队与会议</view><view class="title" style="margin-top:14rpx">我的团队</view><view class="subtitle">看实际工作、听真实讨论。</view></view>
+  <view wx:if="{{!bound}}" class="card"><view class="body">先绑定公司，查看你的 AI 员工和会议。</view><view class="actions"><button class="primary" bindtap="login">绑定公司</button></view></view>
+  <view wx:if="{{error}}" class="error">{{error}}</view>
+  <block wx:if="{{bound}}">
+    <view class="row small"><text>{{loading?'正在同步…':('数据截至 '+updated)}}</text><button class="link" bindtap="load" disabled="{{loading}}">刷新</button></view>
+    <view class="section"><text class="section-title">会议现场</text><text class="small">停留时每 15 秒同步</text></view>
+    <view wx:if="{{!meetings.length&&!loading}}" class="empty">暂无会议。这里不会模拟员工发言。</view>
+    <view wx:for="{{meetings}}" wx:key="id" class="card"><view class="row"><text class="card-title grow">{{item.title}}</text><text class="badge">{{item.statusLabel}}</text></view><view class="line" ></view><view class="small">{{item.speakerText?'正在准备发言':'当前发言状态'}}</view><view class="card-title gold" style="margin-top:10rpx">{{item.speakerText||'等待实际发言'}}</view><view class="body small">{{item.speechText||'会议服务尚未返回真实发言内容，请稍后刷新。'}}</view><block wx:if="{{item.latest_report}}"><view class="line" ></view><view class="small">最近已提交发言 · {{item.latestReportLabel}}</view><view class="card-title gold" style="margin-top:10rpx">{{item.latest_speaker}}</view><view class="speech">{{item.latest_report}}</view></block><view wx:else class="speech">暂未收到已提交的实际发言，页面不会模拟内容。</view></view>
+    <view class="section"><text class="section-title">我的团队</text><text class="small">{{roles.length}} 个岗位</text></view>
+    <view wx:if="{{!roles.length&&!loading}}" class="empty">未返回岗位资料，请在电脑端配置团队。</view>
+    <view class="team-grid"><block wx:for="{{roles}}" wx:key="id"><view class="card"><view class="row"><view class="initial"><image class="icon" src="/assets/phosphor/user-circle-white.png"/></view><view class="grow"><view class="card-title">{{item.name}}</view><view class="small" style="margin-top:8rpx"><text class="status-dot"></text>{{item.statusLabel}}</view></view></view><view class="body muted">{{item.task_title||'暂无正在执行的任务'}}</view></view></block></view>
+    <view class="notice">手机端优先呈现工作和会议内容。三维办公室、模型配置与员工管理请在电脑端操作。</view>
+  </block>
+</view>

@@ -1,0 +1,29 @@
+<office-effects floating="{{false}}" id="officeEffects" title="客户与朋友" bindmotionchange="onVisualMode" bindready="onEffectsReady"/>
+<view class="page">
+  <view class="hero"><view class="eyebrow">关系管理</view><view class="title" style="margin-top:14rpx">客户与朋友</view><view class="subtitle">认识的人，交办的事，都记得。</view></view>
+  <view wx:if="{{!bound}}" class="card"><view>绑定公司后查看客户档案。</view><view class="actions"><button class="primary" bindtap="login">绑定公司</button></view></view><view wx:if="{{error}}" class="error">{{error}}</view>
+  <block wx:if="{{bound}}">
+    <view wx:if="{{editing&&canWrite}}" class="card"><view class="section-title">{{form.id?'编辑档案':'添加客户 / 朋友'}}</view>
+      <view class="field" style="margin-top:24rpx"><view class="label">姓名 / 称呼 *</view><input class="input" value="{{form.name}}" data-field="name" bindinput="input" maxlength="100" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">公司</view><input class="input" value="{{form.company}}" data-field="company" bindinput="input" maxlength="400" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">职务</view><input class="input" value="{{form.title}}" data-field="title" bindinput="input" maxlength="200" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">电话</view><input class="input" type="text" value="{{form.phone}}" data-field="phone" bindinput="input" maxlength="100" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">微信</view><input class="input" value="{{form.wechat}}" data-field="wechat" bindinput="input" maxlength="200" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">邮箱</view><input class="input" value="{{form.email}}" data-field="email" bindinput="input" maxlength="200" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">省份 / 城市</view><input class="input" value="{{form.province}}" data-field="province" bindinput="input" maxlength="200" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">地址</view><textarea class="textarea short" value="{{form.address}}" data-field="address" bindinput="input" maxlength="400" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">关系标签</view><input class="input" value="{{form.tags}}" data-field="tags" bindinput="input" maxlength="400" placeholder="如：客户、朋友、合作伙伴" disabled="{{busy}}"/></view>
+      <view class="field"><view class="label">认识场景与备注</view><textarea class="textarea" value="{{form.notes}}" data-field="notes" bindinput="input" maxlength="4000" disabled="{{busy}}" placeholder="在哪见过、谁介绍的、关心什么…"/></view>
+      <view class="actions"><button bindtap="cancel" disabled="{{busy}}">取消</button><button class="primary" bindtap="save" loading="{{busy}}" disabled="{{busy}}">保存档案</button></view>
+    </view>
+    <view wx:elif="{{interactionId&&canWrite}}" class="card"><view class="section-title">与 {{interactionName}} 的沟通</view><view class="field" style="margin-top:24rpx"><textarea class="textarea" maxlength="12000" value="{{interactionBody}}" bindinput="interactionInput" disabled="{{busy}}" placeholder="记下沟通内容、约定事项和时间。"/></view><view class="small">保存到客户记录；服务会从原文提取待办草稿供核对。</view><view class="actions"><button bindtap="cancel" disabled="{{busy}}">取消</button><button class="primary" bindtap="saveInteraction" loading="{{busy}}" disabled="{{busy}}">保存沟通</button></view></view>
+    <block wx:else>
+      <view class="tabs"><button class="{{!trash?'active':''}}" data-view="all" bindtap="tab">全部 {{contacts.length}}</button><button wx:if="{{canWrite}}" class="{{trash?'active':''}}" data-view="trash" bindtap="tab">回收站 {{deleted.length}}</button></view>
+      <input class="input" value="{{query}}" bindinput="search" placeholder="搜姓名、公司、地区、认识场景…" maxlength="200"/>
+      <view class="row" style="margin:20rpx 0"><button wx:if="{{canWrite&&!trash}}" class="link" bindtap="add"><image class="icon-sm" src="/assets/phosphor/plus-lime.png"/>添加客户 / 朋友</button><text wx:else class="small">{{trash?'可恢复的档案':'只读档案'}}</text><button class="link" bindtap="load" disabled="{{loading||busy}}">{{loading?'正在同步…':'刷新'}}</button></view>
+      <view wx:if="{{!shown.length&&!loading}}" class="empty">{{query?'没有找到匹配的档案':trash?'回收站是空的':'暂无客户档案'}}</view>
+      <view wx:for="{{shown}}" wx:key="id" class="card"><view class="identity-line"><view class="initial"><image class="icon" src="/assets/phosphor/user-circle-white.png"/></view><view class="grow"><view class="card-title">{{item.name}}</view><view class="work-caption">客户与朋友</view></view></view><view style="margin-top:8rpx">{{item.company}} {{item.title}}</view><view class="small" style="margin-top:10rpx">{{item.province}} {{item.tags}}</view><view class="body muted" wx:if="{{item.notes}}">{{item.notes}}</view><button class="link" wx:if="{{item.phone&&!trash}}" data-id="{{item.id}}" bindtap="call" style="margin-top:20rpx">{{item.phone}}　拨号</button><text class="body small" wx:elif="{{item.phone}}">{{item.phone}}</text><view class="small" wx:if="{{item.address}}">{{item.address}}</view><view class="actions" wx:if="{{canWrite&&!trash}}"><button data-id="{{item.id}}" bindtap="edit" disabled="{{busy}}">编辑</button><button data-id="{{item.id}}" bindtap="startInteraction" disabled="{{busy}}">记次沟通</button><button class="danger" data-id="{{item.id}}" data-action="delete" bindtap="trashAction" disabled="{{busy}}">删除</button></view><view class="actions" wx:elif="{{canWrite&&trash}}"><button class="primary" data-id="{{item.id}}" data-action="restore" bindtap="trashAction" disabled="{{busy}}">恢复档案</button></view></view>
+    </block>
+    <view class="notice">本版支持文字档案和沟通记录。名片识别、照片附件及文件上传请先在电脑端完成，保存后可在这里查看档案文字。</view>
+  </block>
+</view>

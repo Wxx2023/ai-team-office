@@ -1,0 +1,58 @@
+{
+  "pages": [
+    "pages/today/index",
+    "pages/delegate/index",
+    "pages/team/index",
+    "pages/mine/index",
+    "pages/login/index",
+    "pages/task/index",
+    "pages/contacts/index",
+    "pages/privacy/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "企业 AI 团队",
+    "navigationBarBackgroundColor": "#080908",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#080908",
+    "backgroundTextStyle": "light",
+    "enablePullDownRefresh": true,
+    "navigationStyle": "custom"
+  },
+  "tabBar": {
+    "color": "#989b96",
+    "selectedColor": "#b9ff58",
+    "backgroundColor": "#080908",
+    "borderStyle": "black",
+    "list": [
+      {
+        "pagePath": "pages/today/index",
+        "text": "今日",
+        "iconPath": "assets/phosphor/squares-four-muted.png",
+        "selectedIconPath": "assets/phosphor/squares-four-lime.png"
+      },
+      {
+        "pagePath": "pages/delegate/index",
+        "text": "交办",
+        "iconPath": "assets/phosphor/plus-muted.png",
+        "selectedIconPath": "assets/phosphor/plus-lime.png"
+      },
+      {
+        "pagePath": "pages/team/index",
+        "text": "团队",
+        "iconPath": "assets/phosphor/users-three-muted.png",
+        "selectedIconPath": "assets/phosphor/users-three-lime.png"
+      },
+      {
+        "pagePath": "pages/mine/index",
+        "text": "我的",
+        "iconPath": "assets/phosphor/user-circle-muted.png",
+        "selectedIconPath": "assets/phosphor/user-circle-lime.png"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "usingComponents": {
+    "office-effects": "/components/office-effects/index"
+  }
+}
